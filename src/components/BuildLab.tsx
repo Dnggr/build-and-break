@@ -153,7 +153,8 @@ function Category({ group, index }: { group: (typeof GROUPS)[number]; index: num
   const installed = useGame((s) => s.installed);
   const toggleGroup = useGame((s) => s.toggleGroup);
   const names = group.slots.map((s) => partById(installed[s])?.name).filter(Boolean);
-  const complete = group.slots.filter((s) => !OPTIONAL.includes(s)).every((s) => installed[s]);
+  const required = group.slots.filter((s) => !OPTIONAL.includes(s));
+  const complete = required.length ? required.every((s) => installed[s]) : names.length > 0;
 
   return (
     <div className={`panel ${open ? "panel-on" : ""}`} style={{ "--cut": "12px" } as React.CSSProperties}>

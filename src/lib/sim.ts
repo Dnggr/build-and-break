@@ -12,6 +12,8 @@ export interface Outcome {
   why: string;
   fix: string;
   screen: string[] | null;
+  /** Where the heat shows. Defaults to the CPU. */
+  hotspot?: "gpu";
 }
 
 export const WALL_VOLTAGE = 230;
@@ -37,6 +39,7 @@ export const ENDINGS: { id: string; label: string }[] = [
   { id: "wrong-port", label: "Wrong video port" },
   { id: "underpowered", label: "Power supply too weak" },
   { id: "weak-cooler", label: "Cooler too small" },
+  { id: "no-airflow", label: "No fresh air" },
   { id: "no-paste", label: "No thermal paste" },
   { id: "no-boot", label: "No boot drive" },
   { id: "success", label: "First boot" },
@@ -112,6 +115,13 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     `The ${cpu.name} gives off up to ${cpu.tdp} W of heat, but this cooler can only remove about ${cooler?.cools} W.`,
     "Fit a bigger cooler, or use a processor that runs cooler.",
     ["Starting up…", "CPU temperature: 68 °C", "CPU temperature: 99 °C", "CPU over temperature! Shutting down."]);
+  if (gpuPowered && usesGpu && (gpu?.draw ?? 0) >= 300 && !ins.fans && partById(ins.case)?.caseKind !== "full") return {
+    ...O("no-airflow", "overheat", "Graphics card overheats",
+      "It boots and runs, but in a game the graphics card gets hotter and hotter until the PC shuts down.",
+      `The ${gpu?.name} gives off ${gpu?.draw} W of heat and this case has no fans pulling cool air in. The card is breathing its own hot air.`,
+      "Add front intake fans, or use a case that comes with them.",
+      ["Starting up…", "GPU temperature: 74 °C", "GPU temperature: 104 °C", "GPU over temperature! Shutting down."]),
+    hotspot: "gpu" };
   if (!ins.paste) return O("no-paste", "overheat", "Overheats and shuts down",
     "It starts normally, then gets hotter and hotter until it switches off.",
     "There is no thermal paste between the CPU and the cooler. Tiny air gaps trap the heat in the CPU.",
@@ -127,7 +137,7 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     "One short beep, fans spinning, and a picture on the screen.",
     "Every part is compatible, powered, cooled and connected.",
     "Now try breaking it on purpose. Every failure teaches you a real fault.",
-    ["Build & Break BIOS", `${cpu.name} · 16 GB ${partById(ins.ram)?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`, `Boot drive: ${ins.ssd ? "1 TB NVMe SSD" : "2 TB hard drive"}`, "Starting operating system… ✓"]);
+    ["Build & Break BIOS", `${cpu.name} · 16 GB ${partById(ins.ram)?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`, `Boot drive: ${ins.ssd ? "1 TB NVMe SSD" : "2 TB hard drive"}`, `Network: ${ins.wifi ? "Wi-Fi card" : "wired port"}`, "Starting operating system… ✓"]);
 }
 
 /** The next sensible step, used by the Hint button. */

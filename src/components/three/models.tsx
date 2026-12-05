@@ -193,8 +193,51 @@ export function Paste() {
   );
 }
 
-/** Origin is the top face of the CPU. `tall` is the tower cooler; otherwise the low-profile one. */
-export function Cooler({ on = false, tall = false }: { on?: boolean; tall?: boolean }) {
+/** The radiator of the liquid cooler: hangs under the case roof with two fans blowing up through it. */
+export function Radiator({ on = false }: { on?: boolean }) {
+  return (
+    <group>
+      <B s={[2.5, 0.22, 1.15]} c={DARK} m={0.5} r={0.4} />
+      {Array.from({ length: 12 }, (_, i) => <B key={i} p={[-1.1 + i * 0.2, 0, 0.577]} s={[0.03, 0.18, 0.004]} c="#55555a" />)}
+      {[-1.21, 1.21].map((x) => <B key={x} p={[x, 0, 0]} s={[0.08, 0.26, 1.15]} c={BLACK} />)}
+      {[-0.62, 0.62].map((x) => (
+        <group key={x} position={[x, -0.2, 0]} rotation={[Math.PI / 2, 0, 0]}><Fan r={0.54} on={on} frame={DARK} /></group>
+      ))}
+    </group>
+  );
+}
+
+/** A small card with two antennas that poke out of the back of the case. */
+export function WifiCard() {
+  return (
+    <group>
+      <B s={[1.1, 0.02, 0.7]} c="#1f5a35" />
+      <B p={[0.1, 0.02, 0.05]} s={[0.5, 0.03, 0.4]} c={SILVER} m={0.9} r={0.25} />
+      <B p={[-0.2, 0, -0.38]} s={[0.4, 0.02, 0.07]} c={GOLD} m={0.9} />
+      <B p={[-0.57, 0, 0.04]} s={[0.03, 0.14, 0.9]} c={SILVER} m={0.9} r={0.25} />
+      {[-0.15, 0.2].map((z) => (
+        <mesh key={z} position={[-0.95, 0, z]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.035, 0.035, 0.75, 8]} /><meshStandardMaterial color={BLACK} roughness={0.6} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Origin is the top face of the CPU. `tall` is the tower cooler, `aio` the pump of the liquid cooler; otherwise the low-profile one. */
+export function Cooler({ on = false, tall = false, aio = false }: { on?: boolean; tall?: boolean; aio?: boolean }) {
+  const { glow } = useContext(LookContext);
+  if (aio) return (
+    <group>
+      <B p={[0, 0, 0.04]} s={[0.52, 0.52, 0.08]} c={COPPER} m={0.9} r={0.3} />
+      <Cyl p={[0, 0, 0.2]} r={0.3} h={0.26} c={BLACK} m={0.3} seg={28} />
+      <mesh position={[0, 0, 0.335]}>
+        <torusGeometry args={[0.22, 0.02, 6, 32]} />
+        <meshStandardMaterial color="#ffffff" emissive={on ? glow : "#000000"} emissiveIntensity={on ? 2.4 : 0} />
+      </mesh>
+      {[-0.1, 0.1].map((y) => <B key={y} p={[0.3, y, 0.2]} s={[0.12, 0.1, 0.1]} c={DARK} />)}
+    </group>
+  );
   if (tall) return (
     <group>
       <B p={[0, 0, 0.05]} s={[0.5, 0.5, 0.1]} c={COPPER} m={0.9} r={0.3} />

@@ -57,7 +57,7 @@ export default function Home() {
         </Link>
         <Link href="/fix" className="panel panel-hover p-7">
           <h2 className="font-display text-2xl font-bold">Fix-It missions</h2>
-          <p className="mt-2 text-mute">Nine broken PCs, laptops and printers. Investigate the symptoms, then choose the repair.</p>
+          <p className="mt-2 text-mute">Eighteen broken PCs, laptops and printers. Pick up a multimeter, find the fault, then choose the repair.</p>
         </Link>
       </section>
     </main>

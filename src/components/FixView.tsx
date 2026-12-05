@@ -1,15 +1,27 @@
 "use client";
 import { useState } from "react";
-import { Mission, MISSIONS } from "@/lib/missions";
+import { Check, Mission, MISSIONS, Tool, TOOLS } from "@/lib/missions";
 import { sfx } from "@/lib/sound";
 import { useGame } from "@/lib/store";
 import Stage3D from "./Stage3D";
 
 const DEVICE = { pc: ["PC", "rig"], laptop: ["Laptop", "laptop"], printer: ["Printer", "printer"] } as const;
 
+/** The instrument's display: the reading you got, and what a healthy one looks like. */
+function Lcd({ reading }: { reading: NonNullable<Check["reading"]> }) {
+  return (
+    <span className="rise mt-2 flex items-end justify-between rounded-md border border-line bg-[#0b0f0c] px-3 py-2 font-mono">
+      <span className="text-2xl font-bold tabular-nums text-[#9ef0b0] [text-shadow:0_0_12px_#34d39988]">{reading.value}</span>
+      {reading.expect && <span className="text-xs text-[#6f8f7b]">healthy: {reading.expect}</span>}
+    </span>
+  );
+}
+
 function Case({ m, onExit }: { m: Mission; onExit: () => void }) {
   const [seen, setSeen] = useState<number[]>([]);
   const [tried, setTried] = useState<number[]>([]);
+  const tools = [...new Set(m.checks.map((c) => c.tool ?? "look"))] as Tool[];
+  const [tool, setTool] = useState<Tool>(tools[0]);
   const mark = useGame((s) => s.mark);
   const solved = tried.some((i) => m.options[i].correct);
 
@@ -35,11 +47,24 @@ function Case({ m, onExit }: { m: Mission; onExit: () => void }) {
       <div className="space-y-4">
         <div className="panel p-6">
           <div className="text-sm font-medium text-accent">Investigate</div>
+          <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Tools">
+            {tools.map((t) => {
+              const left = m.checks.filter((c, i) => (c.tool ?? "look") === t && !seen.includes(i)).length;
+              return (
+                <button key={t} role="tab" aria-selected={tool === t} onClick={() => { sfx.tick(); setTool(t); }}
+                  className={`btn px-3 py-2 text-sm ${tool === t ? "bg-accent text-on" : "bg-line text-ink"}`}>
+                  {TOOLS[t].name}{left > 0 && <span className="ml-1.5 opacity-70">{left}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p key={tool} className="rise mt-3 text-sm text-mute">{TOOLS[tool].how}</p>
           <div className="mt-3 space-y-2">
-            {m.checks.map((c, i) => (
+            {m.checks.map((c, i) => (c.tool ?? "look") !== tool ? null : (
               <button key={c.label} onClick={() => { if (!seen.includes(i)) { sfx.click(); setSeen([...seen, i]); } }}
                 className={`block w-full rounded-lg border px-4 py-3 text-left text-sm transition ${seen.includes(i) ? "border-transparent bg-paper" : "border-line hover:border-ink/20"}`}>
                 <span className="font-medium">{c.label}</span>
+                {seen.includes(i) && c.reading && <Lcd reading={c.reading} />}
                 {seen.includes(i) && <span className="rise mt-1 block text-mute">{c.result}</span>}
               </button>
             ))}
@@ -87,7 +112,7 @@ export default function FixView() {
         <div className="mt-5"><Case key={mission.id} m={mission} onExit={() => setOpen(null)} /></div>
       ) : (
         <>
-          <p className="mt-2 text-mute">Read the complaint, investigate, then choose the fix.</p>
+          <p className="mt-2 text-mute">Read the complaint, pick up a tool to investigate, then choose the fix.</p>
           {(["pc", "laptop", "printer"] as const).map((d) => (
             <section key={d} className="mt-8">
               <h2 className="mb-3 font-display text-xl font-bold">{DEVICE[d][0]}</h2>

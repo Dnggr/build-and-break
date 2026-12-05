@@ -5,7 +5,7 @@ import { Environment, Html, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { Installed, partById, Slot } from "@/lib/parts";
 import type { Fx } from "@/lib/store";
-import { Cable, CaseModel, CASES, Cooler, Cpu, Gpu, Hdd, LookContext, Motherboard, Paste, Psu, Ram, Ssd, Standoffs, V3 } from "./models";
+import { Cable, CaseModel, CASES, Cooler, Cpu, Fan, Gpu, Hdd, LookContext, Motherboard, Paste, Psu, Radiator, Ram, Ssd, Standoffs, V3, WifiCard } from "./models";
 
 const M: V3 = [-0.75, 0.55, 0.12]; // motherboard centre
 const PSU_AT: V3 = [-1.5, -1.84, 0.76];
@@ -13,6 +13,8 @@ const CPU_XY: [number, number] = [M[0] - 0.15, M[1] + 0.8];
 const gpuAt = (len = 2.5): V3 => [M[0] - 1.2 + len / 2, M[1] - 0.37, 0.77];
 const gpuPlug = (len = 2.5): V3 => [len - 2.45, 0.28, 1.36];
 const hddAt = (xr: number): V3 => [xr - 0.75, -2.17, 0.75];
+const WIFI_AT: V3 = [M[0] - 0.55, M[1] - 0.95, 0.5];
+const fansAt = (xr: number): V3 => [xr - 0.12, 0.2, 1.0];
 
 /** Where each slot sits and how big its highlight box is. */
 export function slotBox(slot: Slot, len = 2.5, xr = CASES.mid.xr): { at: V3; size: V3 } | null {
@@ -26,6 +28,8 @@ export function slotBox(slot: Slot, len = 2.5, xr = CASES.mid.xr): { at: V3; siz
     case "ssd": return { at: [M[0], M[1] + 0.18, 0.18], size: [0.86, 0.28, 0.08] };
     case "gpu": return { at: gpuAt(len), size: [len + 0.05, 0.46, 1.12] };
     case "hdd": return { at: hddAt(xr), size: [1.05, 0.3, 1.45] };
+    case "fans": return { at: fansAt(xr), size: [0.3, 2.7, 1.2] };
+    case "wifi": return { at: WIFI_AT, size: [1.2, 0.14, 0.8] };
     case "psu": return { at: PSU_AT, size: [1.55, 0.9, 1.45] };
     case "c24": return { at: [M[0] + 1.14, M[1] + 0.6, 0.3], size: [0.3, 0.6, 0.3] };
     case "ccpu": return { at: [M[0] - 0.7, M[1] + 1.44, 0.28], size: [0.36, 0.26, 0.3] };
@@ -189,7 +193,7 @@ function Label({ at, text }: { at: V3; text: string }) {
 }
 
 /** Name and anchor point for each installed part. Parts hidden under another part get no label. */
-function labelsFor(ins: Installed, xr: number): [string, V3][] {
+function labelsFor(ins: Installed, xr: number, top: number): [string, V3][] {
   const all: [unknown, string, V3][] = [
     [ins.standoffs && !ins.mobo, "Standoffs", [M[0], M[1], 0.12]],
     [ins.mobo, "Motherboard", [M[0] - 0.75, M[1] - 1.25, 0.2]],
@@ -199,6 +203,9 @@ function labelsFor(ins: Installed, xr: number): [string, V3][] {
     [ins.ram, "Memory", [M[0] + 0.81, M[1] + 1.25, 0.5]],
     [ins.ssd, "SSD", [M[0] + 0.25, M[1] + 0.18, 0.2]],
     [ins.hdd, "Hard drive", [xr - 0.75, -2.0, 1.2]],
+    [ins.fans, "Case fans", [xr - 0.15, 0.9, 1.5]],
+    [ins.wifi, "Wi-Fi card", [WIFI_AT[0] + 0.3, WIFI_AT[1], 0.85]],
+    [partById(ins.cooler)?.aio, "Radiator", [M[0] + 0.9, top - 0.3, 1.4]],
     [ins.gpu, "Graphics card", [M[0] - 0.6, M[1] - 0.37, 1.32]],
     [ins.psu, "Power supply", [PSU_AT[0] - 0.2, PSU_AT[1] + 0.43, 1.2]],
     [ins.c24, "24-pin power", [Math.min(1.3, xr - 0.25), 0.2, 0.5]],
@@ -230,7 +237,7 @@ function Pulse({ at, size }: { at: V3; size: number }) {
   );
 }
 
-const SMOKE_AT: Record<"psu" | "mobo" | "cpu", V3> = { psu: PSU_AT, mobo: [M[0], M[1] - 0.6, 0.2], cpu: [...CPU_XY, 0.4] };
+const SMOKE_AT: Record<"psu" | "mobo" | "cpu" | "gpu", V3> = { psu: PSU_AT, mobo: [M[0], M[1] - 0.6, 0.2], cpu: [...CPU_XY, 0.4], gpu: [M[0], M[1] - 0.37, 1.1] };
 
 export const FULL_BUILD: Installed = {
   case: "case-mid", standoffs: "standoffs", mobo: "mb-am5", cpu: "cpu-am5", paste: "paste", cooler: "cooler", ram: "ram-ddr5", ssd: "ssd",
@@ -262,7 +269,9 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels =
   const mobo = partById(ins.mobo), gpu = partById(ins.gpu), psu = partById(ins.psu);
   const on = fx.fans, boom = fx.boom;
   const kind = partById(ins.case)?.caseKind ?? "mid";
-  const xr = CASES[kind].xr, len = gpu?.len;
+  const { xr, top } = CASES[kind], len = gpu?.len;
+  const cooler = partById(ins.cooler);
+  const radAt: V3 = [M[0] + 0.25, top - 0.2, 0.9];
   // Cables hug the front wall, so they follow it when the case gets narrower.
   const cables = useMemo(() => {
     const edge = Math.min(1.3, xr - 0.25), plug = gpuPlug(len), hdd = hddAt(xr);
@@ -271,9 +280,10 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels =
       ccpu: [[-2.0, -1.42, 0.4], [-2.18, 0.2, 0.12], [-2.05, 2.0, 0.2], [M[0] - 0.7, M[1] + 1.44, 0.26]] as V3[],
       cfp: [[xr - 0.05, -1.3, 0.6], [(xr + 0.25) / 2 + 0.2, -1.5, 0.2], [M[0] + 1.0, M[1] - 1.42, 0.2]] as V3[],
       pcie: [[-0.9, -1.42, 1.1], [edge - 0.35, -1.0, 1.3], [edge - 0.45, -0.1, 1.5], plug] as V3[],
+      tubes: [-0.1, 0.1].map((d) => [[CPU_XY[0] + 0.4, CPU_XY[1] + d, 0.45], [CPU_XY[0] + 0.75, CPU_XY[1] + 0.5, 0.9], [M[0] + 1.0 + d, top - 0.5, 0.9], [M[0] + 0.9 + d, top - 0.32, 0.9]] as V3[]),
       sata: [[hdd[0], hdd[1] + 0.13, 0.2], [hdd[0] + 0.1, -1.4, 0.15], [M[0] + 1.12, M[1] - 0.35, 0.2]] as V3[],
     };
-  }, [xr, len]);
+  }, [xr, top, len]);
   const g = ghost ? slotBox(ghost.slot, ghost.len, xr) : null;
   const p = pulse ? slotBox(pulse.slot, pulse.len, xr) : null;
 
@@ -284,7 +294,13 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels =
       {mobo && <Mount key={mobo.id} at={M} boom={boom}><Motherboard on={on} /></Mount>}
       {ins.cpu && <Mount key={ins.cpu} at={[...CPU_XY, 0.19]} boom={boom}><Cpu hot={fx.hot} /></Mount>}
       {ins.paste && <Mount at={[...CPU_XY, 0.245]} boom={boom}><Paste /></Mount>}
-      {ins.cooler && <Mount key={ins.cooler} at={[...CPU_XY, 0.24]} boom={boom}><Cooler on={on} tall={partById(ins.cooler)?.tall} /></Mount>}
+      {ins.cooler && <Mount key={ins.cooler} at={[...CPU_XY, 0.24]} boom={boom}><Cooler on={on} tall={cooler?.tall} aio={cooler?.aio} /></Mount>}
+      {cooler?.aio && <Mount key={`rad${kind}`} at={radAt} boom={boom}><Radiator on={on} /></Mount>}
+      {cooler?.aio && cables.tubes.map((pts, i) => <Mount key={`tube${i}${kind}`} at={pts[0]} boom={boom}><Cable pts={pts} radius={0.055} color="#0e0e10" /></Mount>)}
+      {ins.wifi && <Mount at={WIFI_AT} boom={boom}><WifiCard /></Mount>}
+      {ins.fans && <Mount key={`fans${kind}`} at={fansAt(xr)} boom={boom}>
+        {[0.75, -0.6].map((y) => <group key={y} position={[0, y, 0]} rotation={[0, -Math.PI / 2, 0]}><Fan r={0.58} on={on} /></group>)}
+      </Mount>}
       {ins.ram && <Mount key={ins.ram} at={[M[0] + 0.81, M[1] + 0.75, 0.2]} boom={boom}><Ram ddr4={partById(ins.ram)?.ramType === "DDR4"} on={on} /></Mount>}
       {ins.ssd && <Mount at={[M[0], M[1] + 0.18, 0.17]} boom={boom}><Ssd /></Mount>}
       {gpu && <Mount key={gpu.id} at={gpuAt(len)} boom={boom}><Gpu len={len} on={on && (!!ins.cpcie || gpu.needsPower === false)} /></Mount>}
@@ -296,7 +312,7 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels =
       {ins.cpcie && <Mount key={`pcie${len}${kind}`} at={cables.pcie[0]} boom={boom}><Cable pts={cables.pcie} /></Mount>}
       {ins.cfp && <Mount key={`cfp${kind}`} at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
 
-      {labels && !boom && labelsFor(ins, xr).map(([text, at]) => <Label key={text} at={at} text={text} />)}
+      {labels && !boom && labelsFor(ins, xr, top).map(([text, at]) => <Label key={text} at={at} text={text} />)}
       {p && <Pulse key={pulse!.n} at={p.at} size={Math.max(...p.size) * 0.45} />}
       {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} snap={ghost!.snap} onClick={onGhost} />}
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}

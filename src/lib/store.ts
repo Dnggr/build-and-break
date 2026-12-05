@@ -5,7 +5,7 @@ import { canInstall, Installed, Part, partById, removeSlot, Slot } from "./parts
 import { evaluate, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
-export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" }
+export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" | "gpu" }
 export const THEMES = ["pcb", "midnight", "daylight", "sunset"] as const;
 export const LOOK0 = { body: "#f5f5f7", glow: "#3aa0ff", cable: "#1d1d1f" };
 export type Look = typeof LOOK0;
@@ -129,7 +129,7 @@ export const useGame = create<Game>()(
           case "beep": spinUp(); at(1000, () => sfx.beep(3)); finish(3000); break;
           case "nodisplay": spinUp(); post(); finish(3200); break;
           case "cook": spinUp(); at(700, () => fx({ hot: true, smoke: "cpu" })); powerOff(2100); finish(2700); break;
-          case "overheat": spinUp(); post(); at(2300, () => fx({ hot: true, smoke: "cpu" })); powerOff(3900); finish(4500); break;
+          case "overheat": spinUp(); post(); at(2300, () => fx({ hot: !o.hotspot, smoke: o.hotspot ?? "cpu" })); powerOff(3900); finish(4500); break;
           case "shutdown": spinUp(); post(); powerOff(2900); finish(3500); break;
           case "noboot": spinUp(); post(); finish(4200); break;
           case "success": spinUp(); post(); at(4200, () => sfx.chime()); finish(5600); break;
