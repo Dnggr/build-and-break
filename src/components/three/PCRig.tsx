@@ -1,0 +1,237 @@
+"use client";
+import { ReactNode, useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { Environment, Lightformer } from "@react-three/drei";
+import * as THREE from "three";
+import { Installed, partById, Slot } from "@/lib/parts";
+import type { Fx } from "@/lib/store";
+import { Cable, CaseModel, Cooler, Cpu, Gpu, gpuLength, Motherboard, Paste, Psu, Ram, Ssd, Standoffs, V3 } from "./models";
+
+const M: V3 = [-0.75, 0.55, 0.12]; // motherboard centre
+const PSU_AT: V3 = [-1.5, -1.84, 0.76];
+const CPU_XY: [number, number] = [M[0] - 0.15, M[1] + 0.8];
+const gpuAt = (big?: boolean): V3 => [M[0] - 1.2 + gpuLength(big) / 2, M[1] - 0.37, 0.77];
+const gpuPlug = (big?: boolean): V3 => [gpuLength(big) - 2.45, 0.28, 1.36];
+
+/** Where each slot sits and how big its highlight box is. */
+export function slotBox(slot: Slot, big?: boolean): { at: V3; size: V3 } | null {
+  switch (slot) {
+    case "standoffs": return { at: [M[0], M[1], 0.06], size: [2.5, 3.1, 0.12] };
+    case "mobo": return { at: M, size: [2.5, 3.1, 0.16] };
+    case "cpu": return { at: [...CPU_XY, 0.2], size: [0.55, 0.55, 0.12] };
+    case "paste": return { at: [...CPU_XY, 0.27], size: [0.3, 0.3, 0.1] };
+    case "cooler": return { at: [...CPU_XY, 0.64], size: [1.1, 1.1, 0.8] };
+    case "ram": return { at: [M[0] + 0.81, M[1] + 0.75, 0.34], size: [0.42, 1.4, 0.36] };
+    case "ssd": return { at: [M[0], M[1] + 0.18, 0.18], size: [0.86, 0.28, 0.08] };
+    case "gpu": return { at: gpuAt(big), size: [gpuLength(big) + 0.05, 0.46, 1.12] };
+    case "psu": return { at: PSU_AT, size: [1.55, 0.9, 1.45] };
+    case "c24": return { at: [M[0] + 1.14, M[1] + 0.6, 0.3], size: [0.3, 0.6, 0.3] };
+    case "ccpu": return { at: [M[0] - 0.7, M[1] + 1.44, 0.28], size: [0.36, 0.26, 0.3] };
+    case "cpcie": return { at: gpuPlug(big), size: [0.4, 0.3, 0.2] };
+    case "cfp": return { at: [M[0] + 1.0, M[1] - 1.42, 0.25], size: [0.4, 0.22, 0.3] };
+    default: return null;
+  }
+}
+
+/** Drops a part into place, and throws it across the room when the build explodes. */
+function Mount({ at, boom, children }: { at: V3; boom: boolean; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const s = useRef({ t: 0, flying: false, v: new THREE.Vector3(), w: new THREE.Vector3() });
+  useFrame((_, d) => {
+    const o = g.current;
+    if (!o) return;
+    const dt = Math.min(d, 0.05), st = s.current;
+    if (boom) {
+      if (!st.flying) {
+        st.flying = true;
+        st.v.set(at[0] - PSU_AT[0], at[1] - PSU_AT[1] + 1.2, at[2] - PSU_AT[2] + 0.8).normalize().multiplyScalar(3 + Math.random() * 3.5);
+        st.v.x += (Math.random() - 0.5) * 3;
+        st.v.z = st.v.z * 0.4 + Math.random() * 1.2;
+        st.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10);
+      }
+      st.v.y -= 9 * dt;
+      o.position.addScaledVector(st.v, dt);
+      o.rotation.x += st.w.x * dt; o.rotation.y += st.w.y * dt; o.rotation.z += st.w.z * dt;
+      if (o.position.y < -2.3) {
+        o.position.y = -2.3;
+        st.v.y *= -0.35; st.v.x *= 0.6; st.v.z *= 0.6;
+        st.w.multiplyScalar(0.5);
+      }
+    } else if (st.t < 1) {
+      st.t = Math.min(1, st.t + dt * 2.4);
+      const e = 1 - Math.pow(1 - st.t, 3);
+      o.position.set(at[0], at[1], at[2] + (1 - e) * 2.5);
+      o.scale.setScalar(0.8 + 0.2 * e);
+    }
+  });
+  return <group ref={g} position={[at[0], at[1], at[2] + 2.5]} scale={0.8}>{children}</group>;
+}
+
+function Ghost({ at, size, onClick }: { at: V3; size: V3; onClick?: () => void }) {
+  const m = useRef<THREE.MeshBasicMaterial>(null);
+  const t = useRef(0);
+  useFrame((_, dt) => { t.current += dt; if (m.current) m.current.opacity = 0.28 + 0.16 * Math.sin(t.current * 5); });
+  useEffect(() => () => { document.body.style.cursor = ""; }, []);
+  return (
+    <mesh
+      position={at}
+      onClick={(e) => { e.stopPropagation(); onClick?.(); }}
+      onPointerOver={() => { document.body.style.cursor = "pointer"; }}
+      onPointerOut={() => { document.body.style.cursor = ""; }}
+    >
+      <boxGeometry args={size} />
+      <meshBasicMaterial ref={m} color="#0071e3" transparent opacity={0.3} depthWrite={false} />
+    </mesh>
+  );
+}
+
+function Sparks({ at, n = 80, speed = 6, bursts = 1 }: { at: V3; n?: number; speed?: number; bursts?: number }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const sim = useRef({ t: 0, fired: 0, p: [] as THREE.Vector3[], v: [] as THREE.Vector3[], life: [] as number[] });
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame((_, d) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dt = Math.min(d, 0.05), s = sim.current;
+    s.t += dt;
+    if (s.fired < bursts && s.t >= s.fired * 0.35) {
+      s.fired++;
+      for (let i = 0; i < n; i++) {
+        s.p[i] = new THREE.Vector3(...at);
+        s.v[i] = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.3).normalize().multiplyScalar(speed * (0.3 + Math.random()));
+        s.life[i] = 0.4 + Math.random() * 0.8;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const alive = s.life[i] > 0;
+      if (alive) {
+        s.life[i] -= dt;
+        s.v[i].y -= 9 * dt;
+        s.p[i].addScaledVector(s.v[i], dt);
+        dummy.position.copy(s.p[i]);
+      }
+      dummy.scale.setScalar(alive ? Math.max(0, s.life[i]) : 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, n]} frustumCulled={false}>
+      <boxGeometry args={[0.07, 0.07, 0.07]} />
+      <meshBasicMaterial color="#ff9f0a" toneMapped={false} />
+    </instancedMesh>
+  );
+}
+
+function Smoke({ at, dark = false, n = 22 }: { at: V3; dark?: boolean; n?: number }) {
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const t = useRef(0);
+  useFrame((_, d) => {
+    t.current += Math.min(d, 0.05);
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const age = t.current - i * 0.12, life = 2.6;
+      const k = age < 0 ? 0 : (age % life) / life;
+      m.visible = age >= 0;
+      m.position.set(at[0] + Math.sin(i * 2.4) * 0.35 * k, at[1] + k * 2.6, at[2] + 0.3 + Math.cos(i * 1.7) * 0.3 * k);
+      m.scale.setScalar(0.15 + k * (dark ? 0.6 : 0.4));
+      (m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (dark ? 0.3 : 0.22);
+    });
+  });
+  return (
+    <group>
+      {Array.from({ length: n }, (_, i) => (
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} visible={false}>
+          <sphereGeometry args={[1, 10, 8]} />
+          <meshBasicMaterial color={dark ? "#3a3a3c" : "#8e8e93"} transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+export function SceneLights() {
+  return (
+    <>
+      <ambientLight intensity={0.55} />
+      <directionalLight
+        position={[4, 7, 9]} intensity={1.5} castShadow
+        shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004}
+        shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6}
+      />
+      <mesh position={[0, -2.49, 1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[40, 40]} />
+        <shadowMaterial opacity={0.14} />
+      </mesh>
+      <Environment resolution={128}>
+        <Lightformer form="rect" intensity={3} position={[0, 6, 4]} scale={[10, 4, 1]} />
+        <Lightformer form="rect" intensity={1.5} position={[-6, 1, 3]} rotation={[0, Math.PI / 2, 0]} scale={[8, 4, 1]} />
+        <Lightformer form="rect" intensity={1.5} position={[6, 1, 3]} rotation={[0, -Math.PI / 2, 0]} scale={[8, 4, 1]} />
+      </Environment>
+    </>
+  );
+}
+
+const SMOKE_AT: Record<"psu" | "mobo" | "cpu", V3> = { psu: PSU_AT, mobo: [M[0], M[1] - 0.6, 0.2], cpu: [...CPU_XY, 0.4] };
+
+export const FULL_BUILD: Installed = {
+  standoffs: "standoffs", mobo: "mb-am5", cpu: "cpu-am5", paste: "paste", cooler: "cooler", ram: "ram-ddr5", ssd: "ssd",
+  gpu: "gpu-mid", psu: "psu-750", c24: "c24", ccpu: "ccpu", cpcie: "cpcie", cfp: "cfp", display: "disp-gpu",
+};
+
+interface RigProps {
+  installed: Installed;
+  fx: Fx;
+  psuSwitch?: number;
+  runId?: number;
+  ghost?: { slot: Slot; big?: boolean } | null;
+  onGhost?: () => void;
+}
+
+export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, onGhost }: RigProps) {
+  const root = useRef<THREE.Group>(null);
+  const shake = useRef(0);
+  useEffect(() => { if (fx.boom) shake.current = 0.5; else if (fx.sparks) shake.current = 0.08; }, [fx.boom, fx.sparks]);
+  useFrame((_, dt) => {
+    if (!root.current) return;
+    shake.current *= Math.pow(0.02, dt);
+    const a = shake.current > 0.002 ? shake.current : 0;
+    root.current.position.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, 0);
+  });
+
+  const mobo = partById(ins.mobo), gpu = partById(ins.gpu), psu = partById(ins.psu);
+  const on = fx.fans, boom = fx.boom;
+  const big = gpu?.big;
+  const plug = gpuPlug(big);
+  const cables = useMemo(() => ({
+    c24: [[-0.8, -1.42, 1.0], [1.25, -1.6, 0.7], [1.3, 0.6, 0.45], [M[0] + 1.14, M[1] + 0.6, 0.3]] as V3[],
+    ccpu: [[-2.0, -1.42, 0.4], [-2.18, 0.2, 0.12], [-2.05, 2.0, 0.2], [M[0] - 0.7, M[1] + 1.44, 0.26]] as V3[],
+    cfp: [[2.25, -1.3, 0.6], [1.4, -1.5, 0.2], [M[0] + 1.0, M[1] - 1.42, 0.2]] as V3[],
+  }), []);
+  const pcie = useMemo<V3[]>(() => [[-0.9, -1.42, 1.1], [0.95, -1.0, 1.3], [0.85, -0.1, 1.5], plug], [plug[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const g = ghost ? slotBox(ghost.slot, ghost.big) : null;
+
+  return (
+    <group ref={root}>
+      <CaseModel on={on} />
+      {ins.standoffs && <Mount at={[M[0], M[1], 0.05]} boom={boom}><Standoffs /></Mount>}
+      {mobo && <Mount key={mobo.id} at={M} boom={boom}><Motherboard accent={mobo.socket === "AM5" ? "#0071e3" : "#ff9f0a"} on={on} /></Mount>}
+      {ins.cpu && <Mount key={ins.cpu} at={[...CPU_XY, 0.19]} boom={boom}><Cpu hot={fx.hot} /></Mount>}
+      {ins.paste && <Mount at={[...CPU_XY, 0.245]} boom={boom}><Paste /></Mount>}
+      {ins.cooler && <Mount at={[...CPU_XY, 0.24]} boom={boom}><Cooler on={on} /></Mount>}
+      {ins.ram && <Mount key={ins.ram} at={[M[0] + 0.81, M[1] + 0.75, 0.2]} boom={boom}><Ram ddr4={ins.ram === "ram-ddr4"} on={on} /></Mount>}
+      {ins.ssd && <Mount at={[M[0], M[1] + 0.18, 0.17]} boom={boom}><Ssd /></Mount>}
+      {gpu && <Mount key={gpu.id} at={gpuAt(big)} boom={boom}><Gpu big={big} on={on && !!ins.cpcie} /></Mount>}
+      {psu && <Mount key={psu.id} at={PSU_AT} boom={boom}><Psu manual={psu.manualSwitch} on={on} sw={psuSwitch} /></Mount>}
+      {ins.c24 && <Mount at={cables.c24[0]} boom={boom}><Cable pts={cables.c24} radius={0.06} /></Mount>}
+      {ins.ccpu && <Mount at={cables.ccpu[0]} boom={boom}><Cable pts={cables.ccpu} /></Mount>}
+      {ins.cpcie && <Mount key={`pcie${big}`} at={pcie[0]} boom={boom}><Cable pts={pcie} /></Mount>}
+      {ins.cfp && <Mount at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
+
+      {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} onClick={onGhost} />}
+      {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
+      {fx.smoke && <Smoke key={`k${runId}${fx.smoke}`} at={SMOKE_AT[fx.smoke]} dark={fx.smoke === "psu"} />}
+    </group>
+  );
+}

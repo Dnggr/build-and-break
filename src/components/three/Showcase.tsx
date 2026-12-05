@@ -1,0 +1,63 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import * as THREE from "three";
+import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
+import { CaseModel, Cooler, Cpu, Gpu, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Standoffs } from "./models";
+
+const FX_ON = { fans: true, hot: false, boom: false, sparks: false, smoke: null };
+
+function Model({ kind }: { kind: string }) {
+  switch (kind) {
+    case "mobo": return <Motherboard on />;
+    case "cpu": return <group><Cpu /><group position={[0, 0, 0.055]}><Paste /></group></group>;
+    case "cooler": return <Cooler on />;
+    case "ram": return <Ram on />;
+    case "gpu": return <group rotation={[-0.5, 0, 0]}><Gpu on /></group>;
+    case "ssd": return <Ssd />;
+    case "psu": return <Psu manual on sw={230} />;
+    case "case": return <group><CaseModel /><group position={[-0.75, 0.55, 0.05]}><Standoffs /></group></group>;
+    case "laptop": return <Laptop />;
+    case "printer": return <Printer />;
+    default: return <PCRig installed={FULL_BUILD} fx={FX_ON} />;
+  }
+}
+
+/** Gentle side-to-side sway, used where the page still needs to scroll under your finger. */
+function Sway({ children }: { children: React.ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const t = useRef(0);
+  useFrame((_, dt) => { t.current += dt; if (g.current) g.current.rotation.y = Math.sin(t.current * 0.45) * 0.55; });
+  return <group ref={g}>{children}</group>;
+}
+
+/** Frames whatever is inside it, at any screen shape. */
+function Fit({ children }: { children: React.ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const aspect = useThree((s) => s.size.width / s.size.height);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
+  useEffect(() => {
+    if (!g.current) return;
+    const sphere = new THREE.Box3().setFromObject(g.current).getBoundingSphere(new THREE.Sphere());
+    const v = (camera.fov * Math.PI) / 180, h = 2 * Math.atan(Math.tan(v / 2) * aspect);
+    const d = (sphere.radius * 0.82) / Math.sin(Math.min(v, h) / 2);
+    camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.24, 0.16, 1).normalize(), d);
+    camera.lookAt(sphere.center);
+    if (controls) { controls.target.copy(sphere.center); controls.update(); }
+  }, [camera, aspect, controls]);
+  return <group ref={g}>{children}</group>;
+}
+
+export default function Showcase({ kind, interactive = true }: { kind: string; interactive?: boolean }) {
+  return (
+    <Canvas shadows={kind === "rig"} dpr={[1, 1.75]} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
+      <SceneLights />
+      <Fit key={kind}>
+        {interactive ? <Model kind={kind} /> : <Sway><Model kind={kind} /></Sway>}
+      </Fit>
+      {interactive && <OrbitControls makeDefault enablePan={false} autoRotate autoRotateSpeed={1.2} minPolarAngle={0.4} maxPolarAngle={2.2} />}
+    </Canvas>
+  );
+}

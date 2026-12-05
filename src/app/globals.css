@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", var(--font-geist-sans), "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #1d1d1f;
+  --color-mute: #6e6e73;
+  --color-paper: #f5f5f7;
+  --color-line: #e3e3e8;
+  --color-blue: #0071e3;
+}
+
+html { background: #f5f5f7; color: #1d1d1f; -webkit-tap-highlight-color: transparent; }
+body { font-family: var(--font-sans); letter-spacing: -0.01em; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
+@keyframes confetti {
+  from { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  to { transform: translateY(105vh) rotate(720deg); opacity: 0.9; }
+}
+@keyframes flash { from { opacity: 0.95; } to { opacity: 0; } }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
