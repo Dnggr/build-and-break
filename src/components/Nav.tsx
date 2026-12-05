@@ -15,13 +15,18 @@ export default function Nav() {
   const { toggleMute, setTheme } = useGame.getState();
   useEffect(() => {
     void useGame.persist.rehydrate();
-    // Feeds the pointer position to the .cursor-glow backdrop.
-    const move = (e: PointerEvent) => {
-      document.documentElement.style.setProperty("--mx", `${e.clientX}px`);
-      document.documentElement.style.setProperty("--my", `${e.clientY}px`);
+    // Feeds the pointer position to the .cursor-glow backdrop, at most once per frame.
+    // Touch screens hide the glow, so they skip this altogether.
+    if (!window.matchMedia("(hover: hover)").matches) return;
+    let x = 0, y = 0, raf = 0;
+    const paint = () => {
+      raf = 0;
+      document.documentElement.style.setProperty("--mx", `${x}px`);
+      document.documentElement.style.setProperty("--my", `${y}px`);
     };
-    window.addEventListener("pointermove", move);
-    return () => window.removeEventListener("pointermove", move);
+    const move = (e: PointerEvent) => { x = e.clientX; y = e.clientY; if (!raf) raf = requestAnimationFrame(paint); };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => { window.removeEventListener("pointermove", move); cancelAnimationFrame(raf); };
   }, []);
 
   return (

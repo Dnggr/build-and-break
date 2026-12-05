@@ -23,7 +23,7 @@ export default function Home() {
             <Link href="/learn" className="btn bg-line px-7 py-3.5 text-ink">Learn the parts</Link>
           </div>
         </div>
-        <Stage3D kind="rig" interactive={false} defer className="h-[46vh] min-h-80 md:h-[68vh]" />
+        <Stage3D data-hero kind="rig" interactive={false} defer poster="/hero-pc.webp" className="h-[46vh] min-h-80 md:h-[68vh]" />
       </section>
 
       <section aria-label="Ways to break a PC" className="mt-10 border-y border-line bg-card/60">

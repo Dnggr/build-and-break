@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import Orbit from "./Orbit";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
 import { FrameWatch, useQuality } from "./quality";
@@ -58,18 +58,26 @@ function Fit({ children }: { children: React.ReactNode }) {
   return <group ref={g}>{children}</group>;
 }
 
+/** Calls `onReady` once two frames have been drawn, so whatever covers the canvas can step aside. */
+function Ready({ onReady }: { onReady?: () => void }) {
+  const n = useRef(0);
+  useFrame(() => { if (++n.current === 2) onReady?.(); });
+  return null;
+}
+
 /** `active` false stops drawing altogether, for when the viewer is scrolled out of sight. */
-export default function Showcase({ kind, interactive = true, active = true }: { kind: string; interactive?: boolean; active?: boolean }) {
+export default function Showcase({ kind, interactive = true, active = true, onReady }: { kind: string; interactive?: boolean; active?: boolean; onReady?: () => void }) {
   const q = useQuality();
   return (
     <Canvas frameloop={active ? "always" : "never"} shadows={kind === "rig" && q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
       <SceneLights lite={q.lite} />
       <FrameWatch onSlow={q.onSlow} />
+      <Ready onReady={onReady} />
       <Fit key={kind}>
         {/* The full PC already merges itself part by part; single parts are merged here. */}
         {kind === "rig" ? (interactive ? <Model kind={kind} /> : <Sway><Model kind={kind} /></Sway>) : <Static sig={kind}><Model kind={kind} /></Static>}
       </Fit>
-      {interactive && <OrbitControls makeDefault enablePan={false} autoRotate autoRotateSpeed={1.2} minPolarAngle={0.4} maxPolarAngle={2.2} />}
+      {interactive && <Orbit enablePan={false} autoRotate autoRotateSpeed={1.2} minPolarAngle={0.4} maxPolarAngle={2.2} />}
     </Canvas>
   );
 }

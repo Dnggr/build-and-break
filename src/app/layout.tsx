@@ -4,7 +4,7 @@ import Nav from "@/components/Nav";
 import "./globals.css";
 
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const display = Chakra_Petch({ variable: "--font-chakra", weight: ["500", "600", "700"], subsets: ["latin"] });
+const display = Chakra_Petch({ variable: "--font-chakra", weight: ["600", "700"], subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Build & Break — learn PC building in 3D",

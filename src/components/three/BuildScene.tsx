@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { addAfterEffect, Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import Orbit from "./Orbit";
 import * as THREE from "three";
 import { PORTS } from "@/lib/guide";
 import { canInstall, GROUPS, partById, Slot, without } from "@/lib/parts";
@@ -192,8 +192,8 @@ export default function BuildScene() {
         lines={outcome?.screen ?? null} live={fx.screen} success={outcome?.kind === "success"}
         port={installed.display === "disp-gpu" ? "gpu" : installed.display === "disp-mobo" ? "mobo" : null}
       />
-      <OrbitControls
-        makeDefault target={[0, -0.25, 0.8]} enablePan={false} minDistance={2.5} maxDistance={40}
+      <Orbit
+        target={[0, -0.25, 0.8]} enablePan={false} minDistance={2.5} maxDistance={40}
         minPolarAngle={0.5} maxPolarAngle={1.9} minAzimuthAngle={-1.15} maxAzimuthAngle={1.15}
       />
     </Canvas>
