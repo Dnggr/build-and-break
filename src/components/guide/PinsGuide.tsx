@@ -107,7 +107,7 @@ function SocketDiagram() {
   );
 }
 
-function PinDiagram({ d }: { d: Diagram }) {
+export function PinDiagram({ d }: { d: Diagram }) {
   if (d.kind === "edge") return <EdgeDiagram edges={d.edges} />;
   if (d.kind === "socket") return <SocketDiagram />;
   return <GridDiagram rows={d.rows} small={d.small} />;

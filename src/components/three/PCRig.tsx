@@ -60,6 +60,70 @@ export function portAt(slot: Slot, xr: number): V3 {
   return slotBox(slot, 2.5, xr)!.at;
 }
 
+export interface Spot { slot: Slot; at: V3; size: V3 }
+
+/**
+ * Every place you can point at: each fitted part, and each empty socket or bay. A spot is a
+ * box around it. Parts that sit on top of others (the cooler, the paste) only count once fitted,
+ * so an empty one never covers the socket underneath.
+ */
+export function spotsFor(ins: Installed, xr: number, top: number, skip?: Slot | null): Spot[] {
+  const gpu = partById(ins.gpu), len = gpu?.len;
+  const box = (slot: Slot): Spot | null => { const b = slotBox(slot, len, xr, top); return b && { slot, ...b }; };
+  const list: (Spot | null)[] = [box("psu"), box("hdd"), box("fans"), box("topfans"), box("ioshield")];
+  if (!ins.mobo) list.push(ins.standoffs ? box("standoffs") : box("mobo"));
+  else {
+    list.push(box("mobo"), box("ram"), box("ssd"), box("c24"), box("ccpu"), box("cfan"), box("csata"), box("cusb"), box("caudio"), box("cfp"));
+    if (ins.cooler) list.push(box("cooler")); else list.push(ins.paste ? box("paste") : box("cpu"));
+    // An empty card slot is just the slot on the board; a fitted card is the whole card.
+    list.push(gpu ? box("gpu") : { slot: "gpu", at: portAt("gpu", xr), size: [1.9, 0.14, 0.14] });
+    list.push(ins.wifi ? box("wifi") : { slot: "wifi", at: portAt("wifi", xr), size: [0.7, 0.12, 0.14] });
+    if (gpu && gpu.needsPower !== false) list.push(box("cpcie"));
+  }
+  if (ins.hdd) list.push(box("csatap"));
+  return list.filter((s): s is Spot => !!s && s.slot !== skip);
+}
+
+const UNIT = new THREE.BoxGeometry(1, 1, 1);
+const HOVER_MAT = new THREE.MeshBasicMaterial({ color: "#f0531c", transparent: true, opacity: 0.24, depthWrite: false, depthTest: false });
+const noRaycast = () => null;
+
+/**
+ * Of all the spots under the pointer, the smallest one. A big empty area in front, such as the
+ * top fan mounts, would otherwise hide the small sockets behind it.
+ */
+function smallest(hits: { object: THREE.Object3D }[]): Slot | null {
+  let best: THREE.Object3D | null = null, size = Infinity;
+  for (const { object } of hits) {
+    if (!object.userData.slot) continue;
+    const v = object.scale.x * object.scale.y * object.scale.z;
+    if (v < size) { size = v; best = object; }
+  }
+  return best ? (best.userData.slot as Slot) : null;
+}
+
+/**
+ * Unseen boxes that catch the pointer. The nearest one under the pointer lights up, and a
+ * click on it (not a drag, which turns the camera) asks for its explanation.
+ */
+function Spots({ list, hover, onHover, onPick }: { list: Spot[]; hover: Slot | null; onHover: (slot: Slot | null) => void; onPick: (slot: Slot) => void }) {
+  useEffect(() => () => { document.body.style.cursor = ""; }, []);
+  const lit = list.find((s) => s.slot === hover);
+  return (
+    <>
+      <group
+        onPointerMove={(e) => { e.stopPropagation(); onHover(smallest(e.intersections)); document.body.style.cursor = "pointer"; }}
+        onPointerOut={() => { onHover(null); document.body.style.cursor = ""; }}
+        onClick={(e) => { e.stopPropagation(); const slot = smallest(e.intersections); if (slot && e.delta < 6) onPick(slot); }}
+      >
+        {/* A little larger than the part, so thin sockets and small headers are easy to point at. */}
+        {list.map((s) => <mesh key={s.slot} geometry={UNIT} position={s.at} scale={s.size.map((v) => v + 0.1) as V3} userData={{ slot: s.slot }} visible={false} />)}
+      </group>
+      {lit && <mesh geometry={UNIT} material={HOVER_MAT} position={lit.at} scale={lit.size.map((v) => v + 0.04) as V3} raycast={noRaycast} renderOrder={5} />}
+    </>
+  );
+}
+
 /** Drops a part into place, and throws it across the room when the build explodes. */
 function Mount({ at, boom, children }: { at: V3; boom: boolean; children: ReactNode }) {
   const g = useRef<THREE.Group>(null);
@@ -331,6 +395,8 @@ interface RigProps {
   ghost?: { slot: Slot; len?: number; snap?: boolean; bad?: boolean } | null;
   pulse?: { slot: Slot; len?: number; n: number } | null;
   onGhost?: () => void;
+  /** Pointing and clicking on parts and sockets, when the scene allows it. */
+  spots?: { list: Spot[]; hover: Slot | null; onHover: (slot: Slot | null) => void; onPick: (slot: Slot) => void } | null;
 }
 
 /** The top-front corner of the box that marks where a slot is: a clear spot to hang a callout from. */
@@ -339,7 +405,7 @@ export function ghostTip(slot: Slot, len: number | undefined, xr: number, top: n
   return g && [g.at[0], g.at[1] + g.size[1] / 2, g.at[2] + g.size[2] / 2];
 }
 
-export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, pulse, onGhost }: RigProps) {
+export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, pulse, onGhost, spots }: RigProps) {
   const root = useRef<THREE.Group>(null);
   const shake = useRef(0);
   useEffect(() => { if (fx.boom) shake.current = 0.5; else if (fx.sparks) shake.current = 0.08; }, [fx.boom, fx.sparks]);
@@ -418,6 +484,7 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, p
       {ins.cpcie && <Mount key={`pcie${len}${kind}`} at={cables.pcie[0]} boom={boom}><Cable pts={cables.pcie} plug={[0.3, 0.13, 0.12]} /></Mount>}
       {ins.cfp && <Mount key={`cfp${kind}`} at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" plug={[0.3, 0.08, 0.1]} /></Mount>}
 
+      {spots && <Spots {...spots} />}
       {p && <Pulse key={pulse!.n} at={p.at} size={Math.max(...p.size) * 0.45} />}
       {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} snap={ghost!.snap} bad={ghost!.bad} onClick={onGhost} />}
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
