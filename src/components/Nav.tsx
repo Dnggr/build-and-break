@@ -31,7 +31,7 @@ export default function Nav() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-line bg-card/70 backdrop-blur-xl">
-      <nav className="mx-auto flex h-full max-w-6xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
+      <nav className="mx-auto flex h-full max-w-7xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
         <Link href="/" className="mr-auto font-display text-base font-bold tracking-wide transition hover:text-accent"><span className="sm:hidden">B<span className="text-accent">&amp;</span>B</span><span className="hidden sm:inline">Build <span className="text-accent">&amp;</span> Break</span></Link>
         {LINKS.map(([href, label, short]) => (
           <Link key={href} href={href} className={`relative px-1.5 py-1.5 font-display font-semibold transition min-[380px]:px-2.5 sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>

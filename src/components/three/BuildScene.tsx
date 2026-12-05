@@ -9,8 +9,8 @@ import { projector } from "@/lib/projector";
 import { useGame } from "@/lib/store";
 import Monitor from "./Monitor";
 import { CASES, LookContext, V3 } from "./models";
-import { ghostTip, labelsFor, PCRig, portAt, SceneLights, slotBox } from "./PCRig";
-import { FrameWatch, useQuality } from "./quality";
+import { ghostTip, labelsFor, PCRig, portAt, SceneLights, slotBox, WarmShaders } from "./PCRig";
+import { FrameWatch, useQuality, tuneRenderer } from "./quality";
 
 type Controls = { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void };
 const VIEW_DIR = new THREE.Vector3(0.24, 0.13, 1).normalize();
@@ -178,8 +178,9 @@ export default function BuildScene() {
 
   return (
     <>
-    <Canvas frameloop="demand" shadows={q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ position: [3, 1.6, 12], fov: 38 }}>
+    <Canvas frameloop="demand" shadows={q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ position: [3, 1.6, 12], fov: 38 }} onCreated={tuneRenderer}>
       <SceneLights lite={q.lite} />
+      <WarmShaders key={String(q.shadows)} />
       <Redraw />
       <FrameWatch onSlow={q.onSlow} />
       <CameraRig focus={phase === "build" ? focus : null} len={len} wide={phase !== "build" || focus === "display"} xr={xr} top={top} />

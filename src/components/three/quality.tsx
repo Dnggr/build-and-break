@@ -42,3 +42,12 @@ export function FrameWatch({ onSlow }: { onSlow: () => void }) {
   });
   return null;
 }
+
+/**
+ * Pass to a Canvas's onCreated. In the live site, skips reading back every shader's error log
+ * after it is built. That read makes the page wait for the graphics chip, which froze the
+ * screen for a moment whenever a new kind of part first appeared.
+ */
+export function tuneRenderer({ gl }: { gl: { debug: { checkShaderErrors: boolean } } }) {
+  if (process.env.NODE_ENV === "production") gl.debug.checkShaderErrors = false;
+}

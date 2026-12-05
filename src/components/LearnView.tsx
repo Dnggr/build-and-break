@@ -19,9 +19,9 @@ export default function LearnView() {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-16 pt-16">
+    <main className="mx-auto max-w-7xl px-4 pb-16 pt-16">
       <h1 className="pt-4 font-display text-4xl font-bold">Learn the parts</h1>
-      <div className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+      <div className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
         {TOPICS.map((t) => (
           <button key={t.id} onClick={() => { setId(t.id); setPicked(null); }}
             className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition hover:-translate-y-0.5 ${t.id === id ? "bg-ink text-paper" : "border border-line bg-card text-ink hover:border-accent"}`}>
@@ -31,7 +31,7 @@ export default function LearnView() {
       </div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="panel self-start">
+        <div className="panel self-start md:sticky md:top-16">
           <Stage3D kind={topic.model} className="h-[38vh] min-h-64 touch-none md:h-[460px]" />
           <p className="pb-3 text-center text-xs text-mute">Drag to turn. Pinch or scroll to zoom.</p>
         </div>

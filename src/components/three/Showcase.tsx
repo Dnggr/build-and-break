@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import Orbit from "./Orbit";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
-import { FrameWatch, useQuality } from "./quality";
+import { FrameWatch, useQuality, tuneRenderer } from "./quality";
 import { Static } from "./Static";
 import Monitor from "./Monitor";
 import { CaseModel, Cooler, Cpu, Fan, Gpu, Hdd, IoShield, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Ssd25, Standoffs, WifiCard } from "./models";
@@ -69,7 +69,7 @@ function Ready({ onReady }: { onReady?: () => void }) {
 export default function Showcase({ kind, interactive = true, active = true, onReady }: { kind: string; interactive?: boolean; active?: boolean; onReady?: () => void }) {
   const q = useQuality();
   return (
-    <Canvas frameloop={active ? "always" : "never"} shadows={kind === "rig" && q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
+    <Canvas frameloop={active ? "always" : "never"} shadows={kind === "rig" && q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }} onCreated={tuneRenderer}>
       <SceneLights lite={q.lite} />
       <FrameWatch onSlow={q.onSlow} />
       <Ready onReady={onReady} />

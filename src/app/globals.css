@@ -172,3 +172,8 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* The chosen area on the motherboard map: an outline in the accent colour that gently breathes. */
+.board-on { stroke: var(--accent); stroke-width: 1.6; animation: board-on 1.6s ease-in-out infinite; }
+@keyframes board-on { 50% { stroke-opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .board-on { animation: none; } }

@@ -106,7 +106,7 @@ export default function FixView() {
   const upNext = [...MISSIONS.slice(at + 1), ...MISSIONS.slice(0, at)].find((m) => !done.includes(m.id));
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-16 pt-16">
+    <main className="mx-auto max-w-7xl px-4 pb-16 pt-16">
       <div className="flex items-end justify-between pt-4">
         <h1 className="font-display text-4xl font-bold">Fix-It missions</h1>
         {mission && <button onClick={() => setOpen(null)} className="rounded-full px-4 py-2 text-sm font-medium text-accent hover:bg-accent/10">All cases</button>}

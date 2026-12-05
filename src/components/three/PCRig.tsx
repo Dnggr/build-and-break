@@ -264,6 +264,36 @@ export function labelsFor(ins: Installed, xr: number, top: number): { text: stri
   return all.filter(([shown]) => shown).map(([, text, at]) => ({ text, at, slot: LABEL_SLOT[text], cable: CABLES.includes(LABEL_SLOT[text]) }));
 }
 
+/**
+ * The glowing "goes here" box, the ring that bursts when a part goes in, and the sparks each
+ * get a fresh material whenever they appear. Building the shader for one takes the graphics
+ * chip a noticeable moment, and three.js throws a shader away when the last material using it
+ * goes. These stand-ins never go, so those shaders are built once, in the background, while the
+ * Build Lab is idle, and every later box, ring or spark reuses them.
+ */
+const KEEP = [
+  new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false }),
+  new THREE.MeshBasicMaterial({ toneMapped: false }),
+];
+
+export function WarmShaders() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    const holder = new THREE.Scene();
+    const shape = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    holder.add(new THREE.Mesh(shape, KEEP[0]), new THREE.Mesh(shape, KEEP[1]), new THREE.InstancedMesh(shape, KEEP[2], 1));
+    let gone = false;
+    // Built with the real scene's lights and shadows, since those are part of what makes a shader.
+    const warm = () => { if (!gone) gl.compileAsync(holder, camera, scene).catch(() => {}); };
+    const t = setTimeout(warm, 1500);
+    return () => { gone = true; clearTimeout(t); shape.dispose(); };
+  }, [gl, scene, camera]);
+  return null;
+}
+
 /** A ring that bursts outward where a part has just been installed. */
 function Pulse({ at, size }: { at: V3; size: number }) {
   const { glow } = useContext(LookContext);
