@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
 import { COUNTED, GROUPS, OPTIONAL, PARTS, Part, partById } from "@/lib/parts";
@@ -192,9 +192,18 @@ const SWATCHES = {
 function Colours() {
   const look = useGame((s) => s.look);
   const setLook = useGame((s) => s.setLook);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="panel space-y-2.5 p-3" style={{ "--cut": "12px" } as React.CSSProperties}>
-      <div className="font-display text-sm font-semibold tracking-wide">Colours</div>
+    <div className={`panel ${open ? "panel-on" : ""}`} style={{ "--cut": "12px" } as React.CSSProperties}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-3 text-left">
+        <span className="flex-1 font-display text-sm font-semibold tracking-wide">Colours</span>
+        {(["body", "glow", "cable"] as const).map((key) => <span key={key} className="h-4 w-4 rounded-full border border-line" style={{ background: look[key] }} />)}
+        <motion.span animate={{ rotate: open ? 180 : 0 }} className="text-mute">⌄</motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden">
+            <div className="space-y-2.5 px-3 pb-3">
       {(Object.keys(SWATCHES) as (keyof typeof SWATCHES)[]).map((key) => (
         <div key={key} className="flex items-center gap-3">
           <span className="w-16 text-xs text-mute">{SWATCHES[key][0]}</span>
@@ -207,6 +216,10 @@ function Colours() {
           </div>
         </div>
       ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
