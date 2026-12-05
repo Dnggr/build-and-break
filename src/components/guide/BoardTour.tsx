@@ -157,7 +157,7 @@ export default function BoardTour({ zone, onZone, onPins }: { zone: string; onZo
 
       <div className="space-y-4">
         <div key={z.id} className="rise panel p-6">
-          <div className="text-sm font-medium text-accent">Area {at + 1} of {ZONES.length}</div>
+          <div className="tag text-accent">Area {at + 1} of {ZONES.length}</div>
           <h2 className="mt-1 font-display text-3xl font-bold">{z.name}</h2>
           <dl className="mt-5 space-y-5 leading-relaxed">
             {rows.map(([title, text]) => (
@@ -185,7 +185,7 @@ export default function BoardTour({ zone, onZone, onPins }: { zone: string; onZo
           <button onClick={() => go(at + 1)} className="btn flex-1 bg-accent px-4 py-3 text-on">{ZONES[(at + 1) % ZONES.length].name} →</button>
         </div>
         <div className="panel p-5">
-          <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-accent">Every area</h3>
+          <h3 className="tag text-accent">Every area</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             {ZONES.map((o) => (
               <button key={o.id} onClick={() => { sfx.tick(); onZone(o.id); }} aria-pressed={o.id === z.id}

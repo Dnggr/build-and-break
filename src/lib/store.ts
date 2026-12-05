@@ -6,7 +6,7 @@ import { evaluate, nextHint, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
 export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" | "gpu" }
-export const THEMES = ["pcb", "midnight", "daylight", "sunset"] as const;
+export const THEMES = ["paper", "blueprint", "graphite", "field"] as const;
 export const LOOK0 = { body: "#f5f5f7", glow: "#3aa0ff", cable: "#1d1d1f" };
 export type Look = typeof LOOK0;
 const EMPTY: Installed = { case: "case-mid" };
@@ -76,7 +76,7 @@ export const useGame = create<Game>()(
       installed: EMPTY, look: LOOK0, pulse: null, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
       focus: null, openGroup: "Case", dragId: null, snap: false,
       fx: FX0, runId: 0, toast: null,
-      theme: "pcb", discovered: [], quizzes: [], missions: [], muted: false, labelMode: "parts",
+      theme: "paper", discovered: [], quizzes: [], missions: [], muted: false, labelMode: "parts",
 
       select: (id) => set({ selected: id, ...(id && partById(id) ? { focus: partById(id)!.slot } : {}) }),
       toggleGroup: (title, slots) => {
@@ -161,16 +161,18 @@ export const useGame = create<Game>()(
     {
       name: "build-and-break",
       version: 3,
-      // Version 2 made the circuit-board theme the default. Version 3 saves the build and replaced the labels switch with three modes.
-      migrate: (old, version) => {
+      // Version 3 saves the build and replaced the labels switch with three modes.
+      migrate: (old) => {
         const o = old as Record<string, unknown>;
-        return { ...o, ...(version < 2 ? { theme: "pcb" } : {}), labelMode: o.labels === false ? "off" : "parts" };
+        return { ...o, labelMode: o.labels === false ? "off" : "parts" };
       },
       // A saved build may name parts that no longer exist; keep only the ones that do.
       merge: (saved, current) => {
         const s = (saved ?? {}) as Partial<Game>;
         const kept = Object.entries(s.installed ?? {}).filter(([slot, id]) => partById(id)?.slot === slot);
-        return { ...current, ...s, installed: { ...EMPTY, ...Object.fromEntries(kept) } };
+        // Themes from before the drafting-sheet redesign fall back to the default one.
+        const theme = THEMES.includes(s.theme as Theme) ? s.theme! : current.theme;
+        return { ...current, ...s, theme, installed: { ...EMPTY, ...Object.fromEntries(kept) } };
       },
       skipHydration: true,
       partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labelMode: s.labelMode, look: s.look, installed: s.installed, psuSwitch: s.psuSwitch }),

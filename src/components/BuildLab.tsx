@@ -133,7 +133,7 @@ function PartCard({ part }: { part: Part }) {
             <dl className="mt-3 space-y-2.5 border-l-2 border-accent/50 pl-3 text-[13px] leading-snug">
               {GUIDE_ROWS.map(([key, title]) => (
                 <div key={key}>
-                  <dt className="font-display text-[11px] font-semibold uppercase tracking-wider text-accent">{title}</dt>
+                  <dt className="tag text-[10px] text-accent">{title}</dt>
                   <dd className="text-ink/80">{guideFor(part, installed)[key]}</dd>
                 </div>
               ))}
@@ -213,7 +213,7 @@ function BoardMap() {
   );
   return (
     <div className="absolute inset-x-0 top-0 z-10 flex touch-pan-x gap-1.5 overflow-x-auto p-2 [scrollbar-width:none] md:inset-x-auto md:bottom-20 md:left-0 md:w-60 md:touch-pan-y md:flex-col md:gap-1 md:overflow-y-auto md:p-3">
-      <div className="hidden px-1 pb-1 font-display text-xs font-semibold uppercase tracking-wider text-mute md:block">{board.name.replace(" motherboard", "")} sockets</div>
+      <div className="tag hidden px-1 pb-1 text-mute md:block">{board.name.replace(" motherboard", "")} sockets</div>
       {PORTS.map((port, i) => (
         <button key={port.slot} onClick={() => focusSlot(port.slot)} aria-pressed={focus === port.slot}
           className={`flex shrink-0 items-center gap-2 rounded-lg border bg-card/90 px-2 py-1.5 text-left shadow-sm backdrop-blur transition hover:border-accent ${focus === port.slot ? "border-accent" : "border-line"}`}>

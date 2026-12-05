@@ -122,7 +122,7 @@ export default function ComponentsView() {
 
         <div key={part.id} className="rise space-y-4">
           <div className="panel p-6">
-            <div className="text-sm font-medium text-accent">Part {at + 1} of {COMPONENTS.length} · {part.nick}</div>
+            <div className="tag text-accent">Part {at + 1} of {COMPONENTS.length} · {part.nick}</div>
             <h2 className="mt-1 font-display text-3xl font-bold">{part.name}</h2>
             <dl className="mt-5 space-y-5 leading-relaxed">
               {SECTIONS.map(([key, title]) => (
@@ -167,7 +167,7 @@ export default function ComponentsView() {
 function Words({ words, className }: { words: [string, string][]; className: string }) {
   return (
     <div className={`rise panel p-5 ${className}`}>
-      <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-accent">Words to know</h3>
+      <h3 className="tag text-accent">Words to know</h3>
       <dl className="mt-3 space-y-2 text-sm leading-relaxed">
         {words.map(([word, meaning]) => (
           <div key={word}><dt className="inline font-semibold">{word}: </dt><dd className="inline text-mute">{meaning}</dd></div>

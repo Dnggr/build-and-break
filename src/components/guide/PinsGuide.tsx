@@ -158,7 +158,7 @@ export default function PinsGuide({ id, onPick }: { id: string; onPick: (id: str
 
       <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <div key={`d${c.id}`} className="rise panel self-start p-6 md:sticky md:top-16">
-          <div className="text-sm font-medium text-accent">Plug {at + 1} of {CONNECTORS.length} · {c.nick}</div>
+          <div className="tag text-accent">Plug {at + 1} of {CONNECTORS.length} · {c.nick}</div>
           <h2 className="mt-1 font-display text-3xl font-bold">{c.name}</h2>
           <div className="mt-5 rounded-xl border border-line bg-paper/40 p-4"><PinDiagram d={c.diagram} /></div>
           <div className="mt-4"><Key c={c} /></div>

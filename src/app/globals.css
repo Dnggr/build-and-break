@@ -2,7 +2,8 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-  --font-display: var(--font-chakra), var(--font-geist-sans), sans-serif;
+  --font-display: var(--font-tight), var(--font-geist-sans), "Helvetica Neue", sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
   --color-ink: var(--ink);
   --color-mute: var(--mute);
   --color-paper: var(--bg);
@@ -15,105 +16,95 @@
   --color-bad: var(--bad);
 }
 
-/* Circuit board: solder-mask green, gold pads, silkscreen white. */
-:root, [data-theme="pcb"] {
-  color-scheme: dark;
-  --bg: #0a1712; --card: #10231b; --ink: #edf3e9; --mute: #8ea597; --line: #24453a;
-  --accent: #e9b949; --accent2: #5fd6a8; --on: #1b1304; --ok: #5fd6a8; --bad: #ff6f61;
-}
-[data-theme="midnight"] {
-  color-scheme: dark;
-  --bg: #0a0c14; --card: #141826; --ink: #eef1f8; --mute: #8f98ad; --line: #2a3145;
-  --accent: #22d3ee; --accent2: #a78bfa; --on: #04131a; --ok: #34d399; --bad: #fb7185;
-}
-[data-theme="daylight"] {
+/*
+ * The look mixes three things: a drafting blueprint (measuring grid, dimension lines, small
+ * technical labels), Braun product design (warm off-white, charcoal, one orange) and Teenage
+ * Engineering hardware (chunky keys, numbered parts, bold colour blocks).
+ * --grid is the colour of the measuring grid behind every page.
+ */
+:root, [data-theme="paper"] {
   color-scheme: light;
-  --bg: #eef0f3; --card: #ffffff; --ink: #1d1d1f; --mute: #62646b; --line: #d5d8de;
-  --accent: #0061d5; --accent2: #b23ad6; --on: #ffffff; --ok: #1f9d48; --bad: #d92d20;
+  --bg: #eceae4; --card: #f7f6f2; --ink: #1c1c1a; --mute: #6c6a64; --line: #d4d1c9;
+  --accent: #f0531c; --accent2: #2a5aa6; --on: #ffffff; --ok: #2c7a4b; --bad: #d42a1f;
+  --grid: #2a5aa6;
 }
-[data-theme="sunset"] {
+[data-theme="blueprint"] {
   color-scheme: dark;
-  --bg: #17101a; --card: #231826; --ink: #fdf0e8; --mute: #b59c9f; --line: #46324a;
-  --accent: #ff7a45; --accent2: #ff4d8d; --on: #1c0b04; --ok: #5fd38d; --bad: #ff6b6b;
+  --bg: #1d3d6b; --card: #224677; --ink: #f3f6fb; --mute: #a9bdd9; --line: #3f639b;
+  --accent: #ff8a4c; --accent2: #e7eef8; --on: #1d0d04; --ok: #7fe0aa; --bad: #ff7b6e;
+  --grid: #e7eef8;
+}
+[data-theme="graphite"] {
+  color-scheme: dark;
+  --bg: #191918; --card: #222220; --ink: #eeece7; --mute: #9b988f; --line: #3a3934;
+  --accent: #ff5b1f; --accent2: #5b8fe0; --on: #ffffff; --ok: #5fcf8f; --bad: #ff6a5c;
+  --grid: #8aa9dc;
+}
+[data-theme="field"] {
+  color-scheme: light;
+  --bg: #e7e5df; --card: #f6f5f1; --ink: #1a1a18; --mute: #66645e; --line: #cfccc3;
+  --accent: #f5b400; --accent2: #2a5aa6; --on: #1a1a18; --ok: #2c7a4b; --bad: #d42a1f;
+  --grid: #2a5aa6;
 }
 
 html { background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; transition: background-color 0.4s, color 0.4s; }
 body { font-family: var(--font-sans); }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
-button:not(:disabled):active { transform: scale(0.96); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/*
- * The backdrop is a circuit board. ::before draws the copper traces;
- * ::after is the same traces lit by a band of light that keeps sweeping across,
- * so current appears to run along them.
- */
-body::before, body::after {
+/* A drafting sheet: fine millimetre lines, with a stronger line every fifth one. It is still, so it costs nothing to keep on screen. */
+body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  -webkit-mask: var(--traces) 0 0 / 260px 260px; mask: var(--traces) 0 0 / 260px 260px;
-}
-body {
-  --traces: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M0 40H80l30 30h150M40 0v100l30 30v130M0 190h60l30-30h70l30 30h70M150 0v50l30 30v40M210 260v-40l-20-20M110 70v50M230 70V20'/%3E%3Cg fill='%23000'%3E%3Ccircle cx='110' cy='120' r='5'/%3E%3Ccircle cx='180' cy='120' r='5'/%3E%3Ccircle cx='230' cy='20' r='5'/%3E%3Ccircle cx='190' cy='200' r='5'/%3E%3Ccircle cx='70' cy='130' r='4'/%3E%3C/g%3E%3C/svg%3E");
-}
-body::before { background: var(--line); opacity: 0.4; }
-body::after {
-  background: linear-gradient(115deg, transparent 45%, var(--accent2) 49.5%, var(--accent) 50.5%, transparent 55%) 0 0 / 300% 300%;
-  animation: current 9s linear infinite; opacity: 0.45;
+  --minor: color-mix(in srgb, var(--grid) 7%, transparent);
+  --major: color-mix(in srgb, var(--grid) 14%, transparent);
+  background:
+    linear-gradient(var(--major) 1px, transparent 1px) 0 0 / 120px 120px,
+    linear-gradient(90deg, var(--major) 1px, transparent 1px) 0 0 / 120px 120px,
+    linear-gradient(var(--minor) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--minor) 1px, transparent 1px) 0 0 / 24px 24px;
 }
 
-/* A soft light that follows the pointer (set from Nav). Hidden on touch screens. */
-.cursor-glow {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s;
-  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 30%), color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%);
-}
-@media (hover: hover) { .cursor-glow { opacity: 1; } }
-
-/*
- * Phones and weak devices: the moving light on the traces and blurred glass repaint the
- * whole screen every frame, so they are switched off there. The still traces stay.
- */
-@media (hover: none) { body::after { display: none; } }
-.lite body::after { display: none; }
 .lite .power::after { animation: none; opacity: 0; }
 .lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 @layer components {
-  /* Panels have two cut corners, like a part label or an anti-static bag tag. The 1px edge is the element's own background showing around ::before. */
+  /*
+   * Panels are plain sheets with a hairline edge. Small corner marks sit just outside two
+   * corners, like the crop marks on a technical drawing.
+   */
   .panel {
-    --cut: 16px;
-    position: relative; isolation: isolate; background: var(--line); transition: background-color 0.25s, transform 0.25s;
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
   }
   .panel::before {
-    content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--card);
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    content: ""; position: absolute; inset: -6px; pointer-events: none; opacity: 0.55;
+    --m: color-mix(in srgb, var(--grid) 70%, var(--mute));
+    background:
+      linear-gradient(var(--m), var(--m)) 0 0 / 10px 1px no-repeat,
+      linear-gradient(var(--m), var(--m)) 0 0 / 1px 10px no-repeat,
+      linear-gradient(var(--m), var(--m)) 100% 100% / 10px 1px no-repeat,
+      linear-gradient(var(--m), var(--m)) 100% 100% / 1px 10px no-repeat;
   }
-  .panel-on { background: var(--accent); }
-  .panel-hover:hover { background: var(--accent); transform: translateY(-4px); }
-  /* A band of light crosses the panel when you point at it. */
-  .panel-hover::after {
-    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, var(--accent) 22%, transparent) 50%, transparent 65%) 150% 0 / 250% 100% no-repeat;
-    transition: background-position 0.7s;
-  }
-  .panel-hover:hover::after { background-position: -50% 0; }
+  .panel-on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .panel-hover:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.35); }
 
+  /* Buttons are hardware keys: rounded, solid, with a lip along the bottom that flattens when pressed. */
   .btn {
-    position: relative; overflow: hidden; border-radius: 0; font-family: var(--font-chakra), sans-serif; font-weight: 600; letter-spacing: 0.02em;
-    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-    transition: transform 0.2s, filter 0.2s;
+    position: relative; border-radius: 9px; font-family: var(--font-display); font-weight: 600; letter-spacing: 0.01em;
+    box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.25);
+    transition: transform 0.12s, filter 0.2s, box-shadow 0.12s;
   }
-  .btn:hover { filter: brightness(1.12); }
-  .btn::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(110deg, transparent 40%, rgb(255 255 255 / 0.45) 50%, transparent 60%) 160% 0 / 250% 100% no-repeat;
-    transition: background-position 0.6s;
-  }
-  .btn:hover::after { background-position: -60% 0; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:not(:disabled):active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.18); }
 
-  .hazard { background: repeating-linear-gradient(-45deg, var(--bad) 0 10px, #16110a 10px 20px); }
-  .gold-bar { background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent)); background-size: 200% 100%; animation: shimmer 3s linear infinite; }
+  /* Small technical labels: monospaced capitals, like the printing on a circuit board or a drawing's title block. */
+  .tag { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* Warning tape for the "be careful" boxes. */
+  .hazard { background: repeating-linear-gradient(-45deg, var(--accent) 0 8px, var(--ink) 8px 16px); }
+  /* A progress-style bar with ruler ticks. */
+  .gold-bar { background: repeating-linear-gradient(90deg, transparent 0 11px, rgb(0 0 0 / 0.2) 11px 12px), var(--ok); }
 
   /*
    * The power button sends out a ring of light, like a heartbeat. The ring only grows and
@@ -130,7 +121,7 @@ body::after {
   /* "Break it." tears sideways for a moment every few seconds. */
   .glitch { position: relative; display: inline-block; animation: glitch-skew 5s steps(1) infinite; }
   .glitch::before, .glitch::after { content: attr(data-text); position: absolute; inset: 0; opacity: 0; }
-  .glitch::before { color: var(--bad); animation: glitch-a 5s steps(1) infinite; }
+  .glitch::before { color: var(--accent); animation: glitch-a 5s steps(1) infinite; }
   .glitch::after { color: var(--accent2); animation: glitch-b 5s steps(1) infinite; }
 
   .marquee { display: flex; width: max-content; animation: marquee 38s linear infinite; }
@@ -148,7 +139,6 @@ body::after {
 }
 
 @keyframes pulse-ring { from { transform: scale(1); opacity: 1; } to { transform: scale(1.25, 1.6); opacity: 0; } }
-@keyframes current { from { background-position: 150% 150%; } to { background-position: -50% -50%; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes page-in { from { transform: translateY(8px); } }
 @keyframes slide { from { transform: translateY(18px); } }
@@ -157,7 +147,6 @@ body::after {
 @keyframes pop { from { opacity: 0; transform: translateY(24px) scale(0.95); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-@keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes marquee { to { transform: translateX(-50%); } }
 @keyframes glitch-skew { 0%, 100% { transform: none; } 62% { transform: skewX(-8deg); } 64% { transform: skewX(6deg); } 66% { transform: none; } }
 @keyframes glitch-a { 0%, 60%, 68%, 100% { opacity: 0; } 61% { opacity: 0.9; transform: translate(-5px, 2px); clip-path: inset(10% 0 55% 0); } 65% { opacity: 0.9; transform: translate(4px, -2px); clip-path: inset(55% 0 12% 0); } }

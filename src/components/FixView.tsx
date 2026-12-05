@@ -38,7 +38,7 @@ function Case({ m, next, onExit }: { m: Mission; next: boolean; onExit: () => vo
           <Stage3D kind={DEVICE[m.device][1]} className="h-56 touch-none md:h-72" />
         </div>
         <div className="panel p-6">
-          <div className="text-sm font-medium text-accent">The complaint</div>
+          <div className="tag text-accent">The complaint</div>
           <h2 className="mt-1 font-display text-2xl font-bold">{m.title}</h2>
           <p className="mt-2 text-sm leading-relaxed text-mute">{m.symptom}</p>
         </div>
@@ -46,7 +46,7 @@ function Case({ m, next, onExit }: { m: Mission; next: boolean; onExit: () => vo
 
       <div className="space-y-4">
         <div className="panel p-6">
-          <div className="text-sm font-medium text-accent">Investigate</div>
+          <div className="tag text-accent">Investigate</div>
           <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Tools">
             {tools.map((t) => {
               const left = m.checks.filter((c, i) => (c.tool ?? "look") === t && !seen.includes(i)).length;
@@ -71,7 +71,7 @@ function Case({ m, next, onExit }: { m: Mission; next: boolean; onExit: () => vo
           </div>
         </div>
         <div className="panel p-6">
-          <div className="text-sm font-medium text-accent">Choose the fix</div>
+          <div className="tag text-accent">Choose the fix</div>
           <div className="mt-3 space-y-2">
             {m.options.map((o, i) => {
               const done = tried.includes(i);

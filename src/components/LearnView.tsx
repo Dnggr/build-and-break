@@ -47,7 +47,7 @@ export default function LearnView() {
             </dl>
           </div>
           <div className="panel p-6">
-            <div className="text-sm font-medium text-accent">Quick check</div>
+            <div className="tag text-accent">Quick check</div>
             <p className="mt-2 font-medium">{topic.quiz.q}</p>
             <div className="mt-3 space-y-2">
               {topic.quiz.options.map((opt, i) => {
