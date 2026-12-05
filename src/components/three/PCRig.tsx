@@ -67,10 +67,10 @@ function Mount({ at, boom, children }: { at: V3; boom: boolean; children: ReactN
   return <group ref={g} position={[at[0], at[1], at[2] + 2.5]} scale={0.8}>{children}</group>;
 }
 
-function Ghost({ at, size, onClick }: { at: V3; size: V3; onClick?: () => void }) {
+function Ghost({ at, size, snap, onClick }: { at: V3; size: V3; snap?: boolean; onClick?: () => void }) {
   const m = useRef<THREE.MeshBasicMaterial>(null);
   const t = useRef(0);
-  useFrame((_, dt) => { t.current += dt; if (m.current) m.current.opacity = 0.28 + 0.16 * Math.sin(t.current * 5); });
+  useFrame((_, dt) => { t.current += dt; if (m.current) m.current.opacity = snap ? 0.7 : 0.28 + 0.16 * Math.sin(t.current * 5); });
   useEffect(() => () => { document.body.style.cursor = ""; }, []);
   return (
     <mesh
@@ -80,7 +80,7 @@ function Ghost({ at, size, onClick }: { at: V3; size: V3; onClick?: () => void }
       onPointerOut={() => { document.body.style.cursor = ""; }}
     >
       <boxGeometry args={size} />
-      <meshBasicMaterial ref={m} color="#0071e3" transparent opacity={0.3} depthWrite={false} />
+      <meshBasicMaterial ref={m} color={snap ? "#34d399" : "#22b8ff"} transparent opacity={0.3} depthWrite={false} />
     </mesh>
   );
 }
@@ -185,7 +185,7 @@ interface RigProps {
   fx: Fx;
   psuSwitch?: number;
   runId?: number;
-  ghost?: { slot: Slot; big?: boolean } | null;
+  ghost?: { slot: Slot; big?: boolean; snap?: boolean } | null;
   onGhost?: () => void;
 }
 
@@ -229,7 +229,7 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, o
       {ins.cpcie && <Mount key={`pcie${big}`} at={pcie[0]} boom={boom}><Cable pts={pcie} /></Mount>}
       {ins.cfp && <Mount at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
 
-      {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} onClick={onGhost} />}
+      {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} snap={ghost!.snap} onClick={onGhost} />}
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
       {fx.smoke && <Smoke key={`k${runId}${fx.smoke}`} at={SMOKE_AT[fx.smoke]} dark={fx.smoke === "psu"} />}
     </group>

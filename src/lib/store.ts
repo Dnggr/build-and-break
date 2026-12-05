@@ -6,6 +6,10 @@ import { evaluate, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
 export interface Fx { fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" }
+export const THEMES = ["midnight", "daylight", "sunset"] as const;
+export type Theme = (typeof THEMES)[number];
+const applyTheme = (t: Theme) => { if (typeof document !== "undefined") document.documentElement.dataset.theme = t; };
+
 const FX0: Fx = { fans: false, hot: false, boom: false, sparks: false, smoke: null };
 
 interface Game {
@@ -14,18 +18,27 @@ interface Game {
   selected: string | null;
   phase: "build" | "run" | "result";
   outcome: Outcome | null;
-  gain: { xp: number; isNew: boolean } | null;
+  isNew: boolean;
+  focus: Slot | null;
+  openGroup: string | null;
+  dragId: string | null;
+  snap: boolean;
   fx: Fx;
   runId: number;
   toast: { msg: string; id: number } | null;
   // saved on this device
-  xp: number;
+  theme: Theme;
   discovered: string[];
   quizzes: string[];
   missions: string[];
   muted: boolean;
 
   select: (id: string | null) => void;
+  toggleGroup: (title: string, slots: Slot[]) => void;
+  setDrag: (id: string | null) => void;
+  setSnap: (snap: boolean) => void;
+  why: (id: string) => string | null;
+  setTheme: (t: Theme) => void;
   install: (id: string) => void;
   remove: (slot: Slot) => void;
   setSwitch: (v: 115 | 230) => void;
@@ -35,7 +48,7 @@ interface Game {
   say: (msg: string) => void;
   clearToast: () => void;
   toggleMute: () => void;
-  award: (list: "quizzes" | "missions", id: string, xp: number) => void;
+  mark: (list: "quizzes" | "missions", id: string) => void;
 }
 
 let timers: ReturnType<typeof setTimeout>[] = [];
@@ -44,11 +57,26 @@ const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 export const useGame = create<Game>()(
   persist(
     (set, get) => ({
-      installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, gain: null,
+      installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
+      focus: "standoffs", openGroup: "Case prep", dragId: null, snap: false,
       fx: FX0, runId: 0, toast: null,
-      xp: 0, discovered: [], quizzes: [], missions: [], muted: false,
+      theme: "midnight", discovered: [], quizzes: [], missions: [], muted: false,
 
-      select: (id) => set({ selected: id }),
+      select: (id) => set({ selected: id, ...(id && partById(id) ? { focus: partById(id)!.slot } : {}) }),
+      toggleGroup: (title, slots) => {
+        const open = get().openGroup === title ? null : title;
+        set({ openGroup: open, selected: null, focus: open && slots.length === 1 ? slots[0] : null });
+      },
+      setDrag: (id) => set(id ? { dragId: id, selected: id, snap: false, focus: partById(id)?.slot ?? null } : { dragId: null, snap: false }),
+      setSnap: (snap) => set({ snap }),
+      why: (id) => {
+        const part = partById(id);
+        if (!part) return "Unknown part.";
+        const base = get().installed[part.slot] ? removeSlot(get().installed, part.slot) : get().installed;
+        const check = canInstall(part, base);
+        return check.ok ? null : check.reason;
+      },
+      setTheme: (theme) => { applyTheme(theme); set({ theme }); },
       say: (msg) => set({ toast: { msg, id: Date.now() } }),
       clearToast: () => set({ toast: null }),
 
@@ -77,8 +105,7 @@ export const useGame = create<Game>()(
         const fx = (p: Partial<Fx>) => set((s) => ({ fx: { ...s.fx, ...p } }));
         const finish = (ms: number) => at(ms, () => {
           const isNew = !get().discovered.includes(o.id);
-          const xp = o.kind === "success" ? (isNew ? 100 : 20) : isNew ? 25 : 0;
-          set((s) => ({ phase: "result", gain: { xp, isNew }, xp: s.xp + xp, discovered: isNew ? [...s.discovered, o.id] : s.discovered }));
+          set((s) => ({ phase: "result", isNew, discovered: isNew ? [...s.discovered, o.id] : s.discovered }));
         });
         const spinUp = () => { fx({ fans: true }); sfx.fans(); };
         const powerOff = (ms: number) => at(ms, () => { fx({ fans: false }); sfx.off(); });
@@ -100,18 +127,18 @@ export const useGame = create<Game>()(
       back: () => {
         clearTimers();
         const blown = get().outcome?.kind === "explode";
-        set({ phase: "build", outcome: null, gain: null, fx: FX0, ...(blown ? { installed: {}, psuSwitch: 115 as const } : {}) });
+        set({ phase: "build", outcome: null, fx: FX0, ...(blown ? { installed: {}, psuSwitch: 115 as const } : {}) });
       },
-      resetBuild: () => { clearTimers(); set({ installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, gain: null, fx: FX0 }); },
+      resetBuild: () => { clearTimers(); set({ installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, fx: FX0, openGroup: "Case prep", focus: "standoffs" }); },
 
       toggleMute: () => { const muted = !get().muted; setMuted(muted); set({ muted }); },
-      award: (list, id, xp) => { if (!get()[list].includes(id)) set((s) => ({ [list]: [...s[list], id], xp: s.xp + xp })); },
+      mark: (list, id) => { if (!get()[list].includes(id)) set((s) => ({ [list]: [...s[list], id] })); },
     }),
     {
       name: "build-and-break",
       skipHydration: true,
-      partialize: (s) => ({ xp: s.xp, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted }),
-      onRehydrateStorage: () => (s) => { if (s) setMuted(s.muted); },
+      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted }),
+      onRehydrateStorage: () => (s) => { if (s) { setMuted(s.muted); applyTheme(s.theme); } },
     },
   ),
 );

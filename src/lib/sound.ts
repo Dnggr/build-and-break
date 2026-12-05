@@ -30,6 +30,7 @@ function noise(dur: number, vol: number, when = 0, cutoff = 2000) {
 
 export const sfx = {
   click() { tone(880, 0.05, "square", 0.04); tone(1320, 0.05, "square", 0.03, 0.04); },
+  tick() { tone(1500, 0.04, "sine", 0.05); },
   deny() { tone(150, 0.2, "sawtooth", 0.07); },
   beep(n = 1) { for (let i = 0; i < n; i++) tone(1000, 0.15, "square", 0.06, i * 0.3); },
   fans() { noise(2.6, 0.05, 0, 600); },

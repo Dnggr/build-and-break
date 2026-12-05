@@ -5,24 +5,22 @@ import { TOPICS } from "@/lib/learn";
 import { MISSIONS } from "@/lib/missions";
 
 export default function ProgressStrip() {
-  const xp = useGame((s) => s.xp);
   const discovered = useGame((s) => s.discovered);
   const quizzes = useGame((s) => s.quizzes);
   const missions = useGame((s) => s.missions);
   const breaks = ENDINGS.filter((e) => e.id !== "success");
   const stats = [
-    ["XP", `${xp}`],
     ["First boot", discovered.includes("success") ? "Done" : "Not yet"],
     ["Breaks found", `${discovered.filter((d) => d !== "success").length} / ${breaks.length}`],
     ["Parts learned", `${quizzes.length} / ${TOPICS.length}`],
     ["Repairs", `${missions.length} / ${MISSIONS.length}`],
   ];
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-16">
+    <section className="rise mx-auto max-w-6xl px-4 pb-16" style={{ "--i": 5 } as React.CSSProperties}>
       <h2 className="mb-4 text-2xl font-semibold tracking-tight">Your progress</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map(([label, value]) => (
-          <div key={label} className="rounded-2xl bg-white p-4 shadow-sm">
+          <div key={label} className="rounded-2xl bg-card p-4 border border-line shadow-sm">
             <div className="text-xs text-mute">{label}</div>
             <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
           </div>
@@ -33,7 +31,7 @@ export default function ProgressStrip() {
         {breaks.map((e) => {
           const got = discovered.includes(e.id);
           return (
-            <span key={e.id} className={`rounded-full px-3 py-1.5 text-xs ${got ? "bg-ink text-white" : "bg-white text-mute/60 shadow-sm"}`}>
+            <span key={e.id} className={`rounded-full px-3 py-1.5 text-xs ${got ? "bg-ink text-paper" : "bg-card text-mute/60 border border-line shadow-sm"}`}>
               {got ? e.label : "? ? ?"}
             </span>
           );

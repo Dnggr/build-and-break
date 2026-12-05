@@ -2,28 +2,37 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useGame } from "@/lib/store";
+import { motion } from "framer-motion";
+import { THEMES, useGame } from "@/lib/store";
 
 const LINKS = [["/build", "Build"], ["/learn", "Learn"], ["/fix", "Fix-It"]] as const;
+const SWATCH = { midnight: "#22d3ee", daylight: "#0071e3", sunset: "#ff7a45" } as const;
 
 export default function Nav() {
   const path = usePathname();
-  const xp = useGame((s) => s.xp);
+  const theme = useGame((s) => s.theme);
   const muted = useGame((s) => s.muted);
-  const toggleMute = useGame((s) => s.toggleMute);
+  const { toggleMute, setTheme } = useGame.getState();
   useEffect(() => { void useGame.persist.rehydrate(); }, []);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-black/5 bg-white/75 backdrop-blur-xl">
+    <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-line bg-card/70 backdrop-blur-xl">
       <nav className="mx-auto flex h-full max-w-6xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
-        <Link href="/" className="mr-auto font-semibold tracking-tight">Build <span className="text-mute">&amp;</span> Break</Link>
+        <Link href="/" className="mr-auto font-semibold tracking-tight transition hover:text-accent">Build <span className="text-accent">&amp;</span> Break</Link>
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className={`rounded-full px-2.5 py-1.5 transition sm:px-3 ${path === href ? "bg-ink text-white" : "text-ink/80 hover:bg-black/5"}`}>
-            {label}
+          <Link key={href} href={href} className={`relative rounded-full px-2.5 py-1.5 transition sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
+            {path === href && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
+            <span className="relative">{label}</span>
           </Link>
         ))}
-        <span className="ml-1 rounded-full bg-paper px-2.5 py-1 text-xs font-medium tabular-nums text-mute">{xp} XP</span>
-        <button onClick={toggleMute} aria-label={muted ? "Turn sound on" : "Turn sound off"} className="grid h-8 w-8 place-items-center rounded-full hover:bg-black/5">
+        <div className="ml-1 flex items-center gap-1.5 rounded-full border border-line px-2 py-1.5" role="group" aria-label="Colour theme">
+          {THEMES.map((t) => (
+            <button key={t} onClick={() => setTheme(t)} aria-label={`${t} theme`} title={`${t} theme`}
+              className={`h-4 w-4 rounded-full transition hover:scale-125 ${theme === t ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
+              style={{ background: SWATCH[t] }} />
+          ))}
+        </div>
+        <button onClick={toggleMute} aria-label={muted ? "Turn sound on" : "Turn sound off"} className="grid h-8 w-8 place-items-center rounded-full transition hover:bg-ink/10">
           {muted ? "🔇" : "🔊"}
         </button>
       </nav>
