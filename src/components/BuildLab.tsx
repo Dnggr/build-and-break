@@ -263,9 +263,10 @@ export default function BuildLab() {
   const boom = useGame((s) => s.fx.boom);
   const runId = useGame((s) => s.runId);
   const dragging = useGame((s) => !!s.dragId);
-  const { power, resetBuild, say } = useGame.getState();
+  const labels = useGame((s) => s.labels);
+  const { power, resetBuild, say, toggleLabels } = useGame.getState();
   const done = ALL_SLOTS.filter((s) => installed[s]).length;
-  const pill = "pointer-events-auto rounded-full border border-line bg-card/90 px-4 py-2.5 text-sm font-medium shadow-md backdrop-blur transition hover:border-accent hover:text-accent";
+  const pill = "pointer-events-auto rounded-full border border-line bg-card/90 px-3 py-2.5 text-sm font-medium shadow-md backdrop-blur transition hover:border-accent hover:text-accent sm:px-4";
 
   return (
     <main className={`flex h-dvh flex-col pt-12 md:flex-row ${dragging ? "cursor-grabbing" : ""}`}>
@@ -277,11 +278,12 @@ export default function BuildLab() {
           <button onClick={() => say(nextHint(useGame.getState().installed, useGame.getState().psuSwitch))} className={pill}>Hint</button>
           <button
             onClick={power} disabled={phase !== "build"}
-            className="pulse-ring pointer-events-auto flex items-center gap-2 rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-on shadow-lg transition hover:scale-105 disabled:opacity-50"
+            className="pulse-ring pointer-events-auto flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 sm:px-6 text-sm font-semibold text-on shadow-lg transition hover:scale-105 disabled:opacity-50"
           >
             <span className="text-base leading-none">⏻</span> {phase === "run" ? "Starting…" : "Power on"}
           </button>
           <button onClick={resetBuild} className={pill}>Reset</button>
+          <button onClick={toggleLabels} aria-pressed={labels} className={`${pill} ${labels ? "border-accent text-accent" : ""}`}>Labels</button>
         </div>
       </section>
 

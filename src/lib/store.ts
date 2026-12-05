@@ -32,6 +32,7 @@ interface Game {
   quizzes: string[];
   missions: string[];
   muted: boolean;
+  labels: boolean;
 
   select: (id: string | null) => void;
   toggleGroup: (title: string, slots: Slot[]) => void;
@@ -48,6 +49,7 @@ interface Game {
   say: (msg: string) => void;
   clearToast: () => void;
   toggleMute: () => void;
+  toggleLabels: () => void;
   mark: (list: "quizzes" | "missions", id: string) => void;
 }
 
@@ -60,7 +62,7 @@ export const useGame = create<Game>()(
       installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
       focus: "standoffs", openGroup: "Case prep", dragId: null, snap: false,
       fx: FX0, runId: 0, toast: null,
-      theme: "midnight", discovered: [], quizzes: [], missions: [], muted: false,
+      theme: "midnight", discovered: [], quizzes: [], missions: [], muted: false, labels: true,
 
       select: (id) => set({ selected: id, ...(id && partById(id) ? { focus: partById(id)!.slot } : {}) }),
       toggleGroup: (title, slots) => {
@@ -132,13 +134,14 @@ export const useGame = create<Game>()(
       },
       resetBuild: () => { clearTimers(); set({ installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, fx: FX0, openGroup: "Case prep", focus: "standoffs" }); },
 
+      toggleLabels: () => set({ labels: !get().labels }),
       toggleMute: () => { const muted = !get().muted; setMuted(muted); set({ muted }); },
       mark: (list, id) => { if (!get()[list].includes(id)) set((s) => ({ [list]: [...s[list], id] })); },
     }),
     {
       name: "build-and-break",
       skipHydration: true,
-      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted }),
+      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labels: s.labels }),
       onRehydrateStorage: () => (s) => { if (s) { setMuted(s.muted); applyTheme(s.theme); } },
     },
   ),

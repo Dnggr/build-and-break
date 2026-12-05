@@ -1,7 +1,7 @@
 "use client";
 import { ReactNode, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { Environment, Html, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { Installed, partById, Slot } from "@/lib/parts";
 import type { Fx } from "@/lib/store";
@@ -173,6 +173,39 @@ export function SceneLights() {
   );
 }
 
+/** A callout pinned to a point in the case: name, short stem, dot on the part. */
+function Label({ at, text }: { at: V3; text: string }) {
+  return (
+    <Html position={at} zIndexRange={[10, 0]} style={{ pointerEvents: "none", transform: "translate(-50%, -100%)" }}>
+      <div className="flex flex-col items-center">
+        <span className="whitespace-nowrap rounded-md border border-line bg-card/90 px-1.5 py-0.5 text-[11px] font-medium leading-tight text-ink shadow-sm">{text}</span>
+        <span className="h-3 w-px bg-accent" />
+        <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+      </div>
+    </Html>
+  );
+}
+
+/** Name and anchor point for each installed part. Parts hidden under another part get no label. */
+function labelsFor(ins: Installed): [string, V3][] {
+  const all: [unknown, string, V3][] = [
+    [ins.standoffs && !ins.mobo, "Standoffs", [M[0], M[1], 0.12]],
+    [ins.mobo, "Motherboard", [M[0] - 0.75, M[1] - 1.25, 0.2]],
+    [ins.cpu && !ins.cooler, "CPU", [CPU_XY[0] - 0.12, CPU_XY[1] + 0.12, 0.25]],
+    [ins.paste && !ins.cooler, "Thermal paste", [CPU_XY[0] + 0.05, CPU_XY[1], 0.3]],
+    [ins.cooler, "Cooler", [CPU_XY[0] - 0.2, CPU_XY[1] + 0.2, 0.95]],
+    [ins.ram, "Memory", [M[0] + 0.81, M[1] + 1.25, 0.5]],
+    [ins.ssd, "SSD", [M[0] + 0.25, M[1] + 0.18, 0.2]],
+    [ins.gpu, "Graphics card", [M[0] - 0.6, M[1] - 0.37, 1.32]],
+    [ins.psu, "Power supply", [PSU_AT[0] - 0.2, PSU_AT[1] + 0.43, 1.2]],
+    [ins.c24, "24-pin power", [1.3, 0.2, 0.5]],
+    [ins.ccpu, "CPU power", [-2.15, 0.6, 0.15]],
+    [ins.cpcie, "Graphics power", [0.95, -1.0, 1.3]],
+    [ins.cfp, "Front panel", [1.4, -1.5, 0.2]],
+  ];
+  return all.filter(([shown]) => shown).map(([, text, at]) => [text, at]);
+}
+
 const SMOKE_AT: Record<"psu" | "mobo" | "cpu", V3> = { psu: PSU_AT, mobo: [M[0], M[1] - 0.6, 0.2], cpu: [...CPU_XY, 0.4] };
 
 export const FULL_BUILD: Installed = {
@@ -185,11 +218,12 @@ interface RigProps {
   fx: Fx;
   psuSwitch?: number;
   runId?: number;
+  labels?: boolean;
   ghost?: { slot: Slot; big?: boolean; snap?: boolean } | null;
   onGhost?: () => void;
 }
 
-export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, onGhost }: RigProps) {
+export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels = false, ghost, onGhost }: RigProps) {
   const root = useRef<THREE.Group>(null);
   const shake = useRef(0);
   useEffect(() => { if (fx.boom) shake.current = 0.5; else if (fx.sparks) shake.current = 0.08; }, [fx.boom, fx.sparks]);
@@ -229,6 +263,7 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, o
       {ins.cpcie && <Mount key={`pcie${big}`} at={pcie[0]} boom={boom}><Cable pts={pcie} /></Mount>}
       {ins.cfp && <Mount at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
 
+      {labels && !boom && labelsFor(ins).map(([text, at]) => <Label key={text} at={at} text={text} />)}
       {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} snap={ghost!.snap} onClick={onGhost} />}
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
       {fx.smoke && <Smoke key={`k${runId}${fx.smoke}`} at={SMOKE_AT[fx.smoke]} dark={fx.smoke === "psu"} />}

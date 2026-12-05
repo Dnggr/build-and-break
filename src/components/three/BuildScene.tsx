@@ -75,6 +75,7 @@ export default function BuildScene() {
   const snap = useGame((s) => s.snap);
   const install = useGame((s) => s.install);
   const outcome = useGame((s) => s.outcome);
+  const labels = useGame((s) => s.labels);
 
   const sel = partById(selected);
   const ghost = sel && phase === "build" && installed[sel.slot] !== sel.id && canInstall(sel, installed).ok ? { slot: sel.slot, big: sel.big, snap } : null;
@@ -85,7 +86,7 @@ export default function BuildScene() {
       <SceneLights />
       <CameraRig focus={phase === "build" ? focus : null} big={big} wide={phase !== "build" || focus === "display"} />
       <Projector />
-      <PCRig installed={installed} fx={fx} psuSwitch={psuSwitch} runId={runId} ghost={ghost} onGhost={() => sel && install(sel.id)} />
+      <PCRig installed={installed} fx={fx} psuSwitch={psuSwitch} runId={runId} labels={labels} ghost={ghost} onGhost={() => sel && install(sel.id)} />
       <Monitor
         lines={outcome?.screen ?? null} live={fx.screen} success={outcome?.kind === "success"}
         port={installed.display === "disp-gpu" ? "gpu" : installed.display === "disp-mobo" ? "mobo" : null}
