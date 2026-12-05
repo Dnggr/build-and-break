@@ -5,6 +5,7 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
 import { FrameWatch, useQuality } from "./quality";
+import { Static } from "./Static";
 import Monitor from "./Monitor";
 import { CaseModel, Cooler, Cpu, Fan, Gpu, Hdd, IoShield, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Ssd25, Standoffs, WifiCard } from "./models";
 
@@ -57,14 +58,16 @@ function Fit({ children }: { children: React.ReactNode }) {
   return <group ref={g}>{children}</group>;
 }
 
-export default function Showcase({ kind, interactive = true }: { kind: string; interactive?: boolean }) {
+/** `active` false stops drawing altogether, for when the viewer is scrolled out of sight. */
+export default function Showcase({ kind, interactive = true, active = true }: { kind: string; interactive?: boolean; active?: boolean }) {
   const q = useQuality();
   return (
-    <Canvas shadows={kind === "rig" && q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
+    <Canvas frameloop={active ? "always" : "never"} shadows={kind === "rig" && q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
       <SceneLights lite={q.lite} />
       <FrameWatch onSlow={q.onSlow} />
       <Fit key={kind}>
-        {interactive ? <Model kind={kind} /> : <Sway><Model kind={kind} /></Sway>}
+        {/* The full PC already merges itself part by part; single parts are merged here. */}
+        {kind === "rig" ? (interactive ? <Model kind={kind} /> : <Sway><Model kind={kind} /></Sway>) : <Static sig={kind}><Model kind={kind} /></Static>}
       </Fit>
       {interactive && <OrbitControls makeDefault enablePan={false} autoRotate autoRotateSpeed={1.2} minPolarAngle={0.4} maxPolarAngle={2.2} />}
     </Canvas>

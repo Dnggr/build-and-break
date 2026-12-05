@@ -53,13 +53,13 @@ export default function ComponentsView() {
         </div>
       </div>
 
-      <article key={part.id} className="rise mt-4 grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr]">
+      <article className="mt-4 grid gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr]">
         <div className="panel self-start md:col-start-1 md:row-start-1">
             <Stage3D kind={part.model} className="h-[34vh] min-h-56 touch-none md:h-[400px]" />
             <p className="pb-3 text-center text-xs text-mute">Drag to turn it around. Pinch or scroll to zoom.</p>
         </div>
         {/* On a phone the words come last, after the explanation; on a wide screen they sit under the model. */}
-        <div className="panel order-last self-start p-5 md:order-none md:col-start-1 md:row-start-2">
+        <div key={`w${part.id}`} className="rise panel order-last self-start p-5 md:order-none md:col-start-1 md:row-start-2">
             <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-accent">Words to know</h3>
             <dl className="mt-3 space-y-2 text-sm leading-relaxed">
               {part.words.map(([word, meaning]) => (
@@ -68,7 +68,7 @@ export default function ComponentsView() {
             </dl>
         </div>
 
-        <div className="space-y-4 md:col-start-2 md:row-span-2 md:row-start-1">
+        <div key={part.id} className="rise space-y-4 md:col-start-2 md:row-span-2 md:row-start-1">
           <div className="panel p-6">
             <div className="text-sm font-medium text-accent">Part {at + 1} of {COMPONENTS.length} · {part.nick}</div>
             <h2 className="mt-1 font-display text-3xl font-bold">{part.name}</h2>

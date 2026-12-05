@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { addAfterEffect, Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { PORTS } from "@/lib/guide";
@@ -97,25 +97,22 @@ interface Callout { key: string; at: V3; text: string; pin?: boolean; done?: boo
 function Callouts({ items }: { items: Callout[] }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(items);
-  useEffect(() => { latest.current = items; }, [items]);
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const els = box.current?.children;
-      latest.current.forEach((item, i) => {
-        const el = els?.[i] as HTMLElement | undefined, p = projector.point?.(item.at);
-        if (!el) return;
-        const to = p ? `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)` : "";
-        if (el.dataset.to === to) return; // nothing moved: leave the page alone
-        el.dataset.to = to;
-        el.style.visibility = p ? "visible" : "hidden";
-        if (p) el.style.transform = to;
-      });
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+  // Moves each callout to its spot. Runs after every frame the scene draws, and when the list changes.
+  // The scene only draws when something moves, so an idle page does no work here at all.
+  const place = useRef(() => {
+    const els = box.current?.children;
+    latest.current.forEach((item, i) => {
+      const el = els?.[i] as HTMLElement | undefined, p = projector.point?.(item.at);
+      if (!el) return;
+      const to = p ? `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)` : "";
+      if (el.dataset.to === to) return; // nothing moved: leave the page alone
+      el.dataset.to = to;
+      el.style.visibility = p ? "visible" : "hidden";
+      if (p) el.style.transform = to;
+    });
+  });
+  useLayoutEffect(() => { latest.current = items; place.current(); }, [items]);
+  useEffect(() => addAfterEffect(() => place.current()), []);
   return (
     <div ref={box} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
       {items.map((c) => (
@@ -181,7 +178,7 @@ export default function BuildScene() {
 
   return (
     <>
-    <Canvas frameloop="demand" shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ position: [3, 1.6, 12], fov: 38 }}>
+    <Canvas frameloop="demand" shadows={q.shadows && "percentage"} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ position: [3, 1.6, 12], fov: 38 }}>
       <SceneLights lite={q.lite} />
       <Redraw />
       <FrameWatch onSlow={q.onSlow} />

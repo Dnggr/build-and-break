@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { CaseKind } from "@/lib/parts";
 import { LOOK0 } from "@/lib/store";
 
@@ -29,27 +30,35 @@ function mat(c: string, m: number, r: number, e?: string, ei = 1.6, both = false
   return found;
 }
 
-/** A box. Nearly every part is made of these. */
+/**
+ * A box. Nearly every part is made of these. Only boxes big enough to throw a visible
+ * shadow are drawn into the shadow map: skipping screws, fins and labels halves the work.
+ */
 export function B({ p, s, c, m = 0.1, r = 0.55, e, ei = 1.6, rot }: BoxProps) {
-  return <mesh position={p} rotation={rot} scale={s} geometry={BOX} material={mat(c, m, r, e, ei)} castShadow receiveShadow dispose={null} />;
+  const big = Math.max(s[0], s[1], s[2]) > 0.3 && Math.min(s[0], s[1], s[2]) > 0.02;
+  return <mesh position={p} rotation={rot} scale={s} geometry={BOX} material={mat(c, m, r, e, ei)} castShadow={big} receiveShadow={big} dispose={null} />;
 }
 
 /** A cylinder standing along z (out of the board). */
 function Cyl({ p, r, h, c, m = 0.6, seg = 12 }: { p: V3; r: number; h: number; c: string; m?: number; seg?: number }) {
-  return <mesh position={p} rotation={[Math.PI / 2, 0, 0]} scale={[r, h, r]} geometry={cyl(seg)} material={mat(c, m, 0.35)} castShadow dispose={null} />;
+  return <mesh position={p} rotation={[Math.PI / 2, 0, 0]} scale={[r, h, r]} geometry={cyl(seg)} material={mat(c, m, 0.35)} castShadow={r > 0.15} dispose={null} />;
 }
 
 const SILVER = "#c7c9ce", STEEL = "#b4b6bc", DARK = "#1d1d1f", BLACK = "#0e0e10", WHITE = "#f5f5f7", GOLD = "#d4a843", COPPER = "#c98c5a";
 
-/** One swept fan blade, drawn for a fan of radius 1. */
-const BLADE = (() => {
+/** Nine swept, tilted blades baked into one shape for a fan of radius 1, so a spinning rotor is a single draw call. */
+const ROTOR = (() => {
   const b = new THREE.Shape();
   b.moveTo(0.2, -0.07);
   b.quadraticCurveTo(0.62, -0.36, 0.95, -0.14);
   b.quadraticCurveTo(1.0, 0.1, 0.84, 0.32);
   b.quadraticCurveTo(0.5, 0.08, 0.2, 0.1);
   b.closePath();
-  return new THREE.ShapeGeometry(b, 5);
+  const blade = new THREE.ShapeGeometry(b, 5).rotateX(0.42);
+  const all = Array.from({ length: 9 }, (_, i) => blade.clone().rotateZ((i / 9) * Math.PI * 2));
+  const merged = mergeGeometries(all)!;
+  blade.dispose(); all.forEach((g) => g.dispose());
+  return merged;
 })();
 const RINGS = new Map<number, THREE.TorusGeometry>();
 const ring = (tube: number) => RINGS.get(tube) ?? RINGS.set(tube, new THREE.TorusGeometry(1, tube, 8, 32)).get(tube)!;
@@ -85,15 +94,12 @@ export function Fan({ r = 0.4, on = false, frame = WHITE, square = false }: { r?
         </>
       )}
       {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 0, -0.03]} s={[r * 1.9, r * 0.05, 0.02]} c={frame} rot={[0, 0, (i * Math.PI) / 4]} />)}
-      <group ref={g}>
-        {Array.from({ length: 9 }, (_, i) => (
-          <group key={i} rotation={[0, 0, (i / 9) * Math.PI * 2]}>
-            <mesh rotation={[0.42, 0, 0]} scale={[r * 0.9, r * 0.9, 1]} geometry={BLADE} material={mat("#e5e5ea", 0, 0.35, undefined, 0, true)} dispose={null} />
-          </group>
-        ))}
-        <Cyl p={[0, 0, 0]} r={r * 0.24} h={0.07} c={frame} m={0.1} seg={16} />
-        <Cyl p={[0, 0, 0.037]} r={r * 0.15} h={0.005} c={SILVER} m={0.9} seg={16} />
+      <group ref={g} userData={{ live: true }}>
+        <mesh scale={[r * 0.9, r * 0.9, r * 0.9]} geometry={ROTOR} material={mat("#e5e5ea", 0, 0.35, undefined, 0, true)} dispose={null} />
       </group>
+      {/* the hub is round, so it can stay still and be merged with the frame */}
+      <Cyl p={[0, 0, 0]} r={r * 0.24} h={0.07} c={frame} m={0.1} seg={16} />
+      <Cyl p={[0, 0, 0.037]} r={r * 0.15} h={0.005} c={SILVER} m={0.9} seg={16} />
     </group>
   );
 }

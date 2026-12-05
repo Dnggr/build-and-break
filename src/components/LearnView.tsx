@@ -30,12 +30,12 @@ export default function LearnView() {
         ))}
       </div>
 
-      <div key={topic.id} className="rise mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div className="panel self-start">
           <Stage3D kind={topic.model} className="h-[38vh] min-h-64 touch-none md:h-[460px]" />
           <p className="pb-3 text-center text-xs text-mute">Drag to turn. Pinch or scroll to zoom.</p>
         </div>
-        <div className="space-y-4">
+        <div key={topic.id} className="rise space-y-4">
           <div className="panel p-6">
             <h2 className="font-display text-2xl font-bold">{topic.name}</h2>
             <dl className="mt-4 space-y-4 text-sm leading-relaxed">

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AnimatePresence, motion } from "framer-motion";
+import { Chevron, Reveal } from "./Reveal";
 import { fitNote, guideFor, PORTS } from "@/lib/guide";
 import { GROUPS, needed, PARTS, Part, partById } from "@/lib/parts";
 import { projector } from "@/lib/projector";
@@ -124,13 +124,11 @@ function PartCard({ part }: { part: Part }) {
             Remove
           </button>
         ) : (
-          <motion.span animate={{ rotate: selected ? 180 : 0 }} className="text-mute" aria-hidden>⌄</motion.span>
+          <Chevron open={selected} />
         )}
       </div>
 
-      <AnimatePresence initial={false}>
-        {selected && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+      <Reveal open={selected}>
             <p className="pt-3 text-sm leading-snug text-ink/80">{part.blurb}</p>
             <dl className="mt-3 space-y-2.5 border-l-2 border-accent/50 pl-3 text-[13px] leading-snug">
               {GUIDE_ROWS.map(([key, title]) => (
@@ -145,9 +143,7 @@ function PartCard({ part }: { part: Part }) {
                 Install
               </button>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </Reveal>
 
       {isIn && part.manualSwitch && (
         <div className="mt-3 rounded-xl bg-card p-3" onPointerDown={(e) => e.stopPropagation()}>
@@ -193,17 +189,13 @@ function Category({ group, index }: { group: (typeof GROUPS)[number]; index: num
             {names.length ? names.join(", ") : optional ? "Optional" : "Not installed"}
           </span>
         </span>
-        <motion.span animate={{ rotate: open ? 180 : 0 }} className="text-mute">⌄</motion.span>
+        <Chevron open={open} />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden">
+      <Reveal open={open}>
             <div className="space-y-2 px-3 pb-3">
               {PARTS.filter((p) => group.slots.includes(p.slot)).map((p) => <PartCard key={p.id} part={p} />)}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </Reveal>
     </div>
   );
 }
@@ -252,11 +244,9 @@ function Colours() {
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-3 text-left">
         <span className="flex-1 font-display text-sm font-semibold tracking-wide">Colours</span>
         {(["body", "glow", "cable"] as const).map((key) => <span key={key} className="h-4 w-4 rounded-full border border-line" style={{ background: look[key] }} />)}
-        <motion.span animate={{ rotate: open ? 180 : 0 }} className="text-mute">⌄</motion.span>
+        <Chevron open={open} />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden">
+      <Reveal open={open}>
             <div className="space-y-2.5 px-3 pb-3">
       {(Object.keys(SWATCHES) as (keyof typeof SWATCHES)[]).map((key) => (
         <div key={key} className="flex items-center gap-3">
@@ -271,9 +261,7 @@ function Colours() {
         </div>
       ))}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </Reveal>
     </div>
   );
 }
@@ -287,18 +275,14 @@ function Toast() {
     return () => clearTimeout(t);
   }, [toast, clearToast]);
   return (
-    <AnimatePresence>
-      {toast && (
-        <motion.div
-          key={toast.id}
-          initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
-          onClick={clearToast}
-          className="absolute inset-x-3 top-3 z-30 mx-auto max-w-md rounded-2xl border border-line bg-card/95 px-4 py-3 text-sm leading-snug shadow-xl backdrop-blur [animation:shake_0.35s]"
-        >
-          {toast.msg}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    toast && (
+      <div
+        key={toast.id} role="status" onClick={clearToast}
+        className="absolute inset-x-3 top-3 z-30 mx-auto max-w-md rounded-2xl border border-line bg-card/95 px-4 py-3 text-sm leading-snug shadow-xl backdrop-blur [animation:toast-in_0.25s_ease-out,shake_0.35s_0.2s]"
+      >
+        {toast.msg}
+      </div>
+    )
   );
 }
 
@@ -319,9 +303,8 @@ function ResultCard() {
   }, [show, back]);
 
   return (
-    <AnimatePresence>
-      {show && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-modal="true" aria-label={o.title} className="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-3 md:items-center md:justify-start md:pl-10">
+    show && (
+        <div role="dialog" aria-modal="true" aria-label={o.title} className="fade fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-3 md:items-center md:justify-start md:pl-10">
           {good && (
             <div className="pointer-events-none fixed inset-0 overflow-hidden">
               {Array.from({ length: 36 }, (_, i) => (
@@ -332,9 +315,7 @@ function ResultCard() {
               ))}
             </div>
           )}
-          <motion.div
-            initial={{ y: 40, scale: 0.95 }} animate={{ y: 0, scale: 1 }} exit={{ y: 40 }} transition={{ type: "spring", damping: 22, stiffness: 260 }}
-            className="panel max-h-[85dvh] w-full max-w-md overflow-y-auto p-6"
+          <div className="pop panel max-h-[85dvh] w-full max-w-md overflow-y-auto p-6"
           >
             <div className={`-mx-6 -mt-6 mb-5 h-2.5 ${good ? "gold-bar" : "hazard"}`} />
             <div className={`text-sm font-medium ${good ? "text-ok" : "text-bad"}`}>{good ? "Success" : "Something went wrong"}</div>
@@ -353,10 +334,9 @@ function ResultCard() {
             <button onClick={back} autoFocus className="btn mt-6 w-full bg-accent py-3 text-on">
               {o.kind === "explode" ? "Sweep up and start over" : good ? "Keep experimenting" : "Back to the build"}
             </button>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+        </div>
+    )
   );
 }
 

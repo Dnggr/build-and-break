@@ -75,7 +75,7 @@ body::after {
  */
 @media (hover: none) { body::after { display: none; } }
 .lite body::after { display: none; }
-.lite .power { animation: none; }
+.lite .power::after { animation: none; opacity: 0; }
 .lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 @layer components {
@@ -115,8 +115,17 @@ body::after {
   .hazard { background: repeating-linear-gradient(-45deg, var(--bad) 0 10px, #16110a 10px 20px); }
   .gold-bar { background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent)); background-size: 200% 100%; animation: shimmer 3s linear infinite; }
 
-  /* The power button sends out a ring of light, like a heartbeat. */
-  .power { animation: pulse-ring 2.2s ease-out infinite; }
+  /*
+   * The power button sends out a ring of light, like a heartbeat. The ring only grows and
+   * fades, which the graphics chip does on its own, so it costs the page nothing per frame.
+   */
+  .power { position: relative; }
+  .power::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent);
+    animation: pulse-ring 2.2s ease-out infinite;
+  }
+  .power:disabled::after { animation: none; opacity: 0; }
 
   /* "Break it." tears sideways for a moment every few seconds. */
   .glitch { position: relative; display: inline-block; animation: glitch-skew 5s steps(1) infinite; }
@@ -127,12 +136,26 @@ body::after {
   .marquee { display: flex; width: max-content; animation: marquee 38s linear infinite; }
   .marquee:hover { animation-play-state: paused; }
   .fade { animation: fade 0.45s ease-out both; }
+  .page-in { animation: page-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Panels that slide open and shut (see Reveal.tsx). Rows animate from 0fr, so the height needs no measuring. */
+  .reveal { display: grid; grid-template-rows: 1fr; animation: reveal-in 0.25s ease-out; }
+  .reveal-out { animation: reveal-out 0.22s ease-in forwards; }
+  /* Pops into place with a small overshoot, like a spring. */
+  .pop { animation: pop 0.38s cubic-bezier(0.3, 1.35, 0.5, 1) both; }
+  /* Like .rise, but stays visible the whole time: for the headline, which the browser times as the moment the page appears. */
+  .slide { animation: slide 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 80ms); }
   .rise { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 80ms); }
 }
 
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes pulse-ring { from { transform: scale(1); opacity: 1; } to { transform: scale(1.25, 1.6); opacity: 0; } }
 @keyframes current { from { background-position: 150% 150%; } to { background-position: -50% -50%; } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes page-in { from { transform: translateY(8px); } }
+@keyframes slide { from { transform: translateY(18px); } }
+@keyframes reveal-in { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes reveal-out { to { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(24px) scale(0.95); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes marquee { to { transform: translateX(-50%); } }

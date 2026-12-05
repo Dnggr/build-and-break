@@ -1,10 +1,10 @@
 "use client";
 import { ReactNode, useContext, useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { Installed, partById, Slot } from "@/lib/parts";
 import type { Fx } from "@/lib/store";
+import { Static, StaticSig } from "./Static";
 import { B, Cable, CaseModel, CASES, Cooler, Cpu, Fan, Gpu, Hdd, IoShield, LookContext, Motherboard, Paste, Psu, Radiator, Ram, Ssd, Ssd25, Standoffs, V3, WifiCard } from "./models";
 
 const M: V3 = [-0.75, 0.55, 0.12]; // motherboard centre
@@ -92,7 +92,7 @@ function Mount({ at, boom, children }: { at: V3; boom: boolean; children: ReactN
       o.scale.setScalar(0.8 + 0.2 * e);
     }
   });
-  return <group ref={g} position={[at[0], at[1], at[2] + 2.5]} scale={0.8}>{children}</group>;
+  return <group ref={g} position={[at[0], at[1], at[2] + 2.5]} scale={0.8}><Static>{children}</Static></group>;
 }
 
 function Ghost({ at, size, snap, bad, onClick }: { at: V3; size: V3; snap?: boolean; bad?: boolean; onClick?: () => void }) {
@@ -181,6 +181,31 @@ function Smoke({ at, dark = false, n = 22 }: { at: V3; dark?: boolean; n?: numbe
   );
 }
 
+/** Soft light panels above and to the sides, baked once into the reflection map that gives metal its shine. */
+function StudioLight() {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    const { gl, scene } = get();
+    const room = new THREE.Scene();
+    const plane = new THREE.PlaneGeometry(1, 1);
+    const panel = (k: number, pos: V3, rotY: number, sx: number, sy: number) => {
+      const m = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
+      m.position.set(...pos); m.rotation.y = rotY; m.scale.set(sx, sy, 1); m.lookAt(0, 0, 0);
+      room.add(m);
+    };
+    panel(3, [0, 6, 4], 0, 10, 4);
+    panel(1.5, [-6, 1, 3], Math.PI / 2, 8, 4);
+    panel(1.5, [6, 1, 3], -Math.PI / 2, 8, 4);
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const target = pmrem.fromScene(room, 0.04);
+    scene.environment = target.texture;
+    pmrem.dispose(); plane.dispose();
+    room.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose(); });
+    return () => { if (scene.environment === target.texture) scene.environment = null; target.dispose(); };
+  }, [get]);
+  return null;
+}
+
 export function SceneLights({ lite = false }: { lite?: boolean }) {
   return (
     <>
@@ -194,11 +219,7 @@ export function SceneLights({ lite = false }: { lite?: boolean }) {
         <planeGeometry args={[40, 40]} />
         <shadowMaterial opacity={0.14} />
       </mesh>
-      <Environment resolution={lite ? 64 : 128}>
-        <Lightformer form="rect" intensity={3} position={[0, 6, 4]} scale={[10, 4, 1]} />
-        <Lightformer form="rect" intensity={1.5} position={[-6, 1, 3]} rotation={[0, Math.PI / 2, 0]} scale={[8, 4, 1]} />
-        <Lightformer form="rect" intensity={1.5} position={[6, 1, 3]} rotation={[0, -Math.PI / 2, 0]} scale={[8, 4, 1]} />
-      </Environment>
+      <StudioLight />
     </>
   );
 }
@@ -327,9 +348,14 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, p
   const g = ghost ? slotBox(ghost.slot, ghost.len, xr, top) : null;
   const p = pulse ? slotBox(pulse.slot, pulse.len, xr, top) : null;
 
+  // Anything that changes how a part looks. When it changes, every merged part is rebuilt.
+  const look = useContext(LookContext);
+  const sig = `${on}|${cool}|${fx.hot}|${psuSwitch}|${!!ins.cpcie}|${look.body}|${look.glow}|${look.cable}`;
+
   return (
+    <StaticSig.Provider value={sig}>
     <group ref={root}>
-      <CaseModel kind={kind} on={on} />
+      <Static sig={kind}><CaseModel kind={kind} on={on} /></Static>
       {ins.standoffs && <Mount at={[M[0], M[1], 0.05]} boom={boom}><Standoffs /></Mount>}
       {mobo && <Mount key={mobo.id} at={M} boom={boom}><Motherboard on={on} socket={mobo.socket} ddr4={mobo.ramType === "DDR4"} /></Mount>}
       {ins.cpu && <Mount key={ins.cpu} at={[...CPU_XY, 0.19]} boom={boom}><Cpu hot={fx.hot} socket={partById(ins.cpu)?.socket} /></Mount>}
@@ -367,5 +393,6 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, ghost, p
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
       {fx.smoke && <Smoke key={`k${runId}${fx.smoke}`} at={SMOKE_AT[fx.smoke]} dark={fx.smoke === "psu"} />}
     </group>
+    </StaticSig.Provider>
   );
 }

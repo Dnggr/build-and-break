@@ -2,7 +2,6 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import { THEMES, useGame } from "@/lib/store";
 
 /** Path, label, and a shorter label for narrow phones. */
@@ -31,7 +30,7 @@ export default function Nav() {
         <Link href="/" className="mr-auto font-display text-base font-bold tracking-wide transition hover:text-accent"><span className="sm:hidden">B<span className="text-accent">&amp;</span>B</span><span className="hidden sm:inline">Build <span className="text-accent">&amp;</span> Break</span></Link>
         {LINKS.map(([href, label, short]) => (
           <Link key={href} href={href} className={`relative px-1.5 py-1.5 font-display font-semibold transition min-[380px]:px-2.5 sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
-            {path === href && <motion.span layoutId="nav-pill" className="btn absolute inset-0 bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
+            {path === href && <span className="fade btn absolute inset-0 bg-accent" />}
             <span className="relative"><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>
           </Link>
         ))}

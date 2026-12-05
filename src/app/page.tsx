@@ -11,11 +11,11 @@ export default function Home() {
       <section className="mx-auto grid max-w-6xl items-center gap-2 px-4 pt-10 md:grid-cols-[1fr_1.1fr] md:pt-16">
         <div>
           <h1 className="font-display text-[clamp(3.2rem,9vw,6.2rem)] font-bold leading-[0.95]">
-            <span className="rise block">Build it.</span>
-            <span className="rise block" style={{ "--i": 2 } as React.CSSProperties}><span className="glitch" data-text="Break it.">Break it.</span></span>
-            <span className="rise block" style={{ "--i": 4 } as React.CSSProperties}>Fix it.</span>
+            <span className="slide block">Build it.</span>
+            <span className="slide block" style={{ "--i": 2 } as React.CSSProperties}><span className="glitch" data-text="Break it.">Break it.</span></span>
+            <span className="slide block" style={{ "--i": 4 } as React.CSSProperties}>Fix it.</span>
           </h1>
-          <p className="rise mt-6 max-w-md text-lg text-mute" style={{ "--i": 6 } as React.CSSProperties}>
+          <p className="slide mt-6 max-w-md text-lg text-mute" style={{ "--i": 6 } as React.CSSProperties}>
             Put a computer together in 3D and press the power button. It boots, beeps, smokes or explodes, and tells you why.
           </p>
           <div className="rise mt-8 flex flex-wrap gap-3" style={{ "--i": 7 } as React.CSSProperties}>
@@ -23,7 +23,7 @@ export default function Home() {
             <Link href="/learn" className="btn bg-line px-7 py-3.5 text-ink">Learn the parts</Link>
           </div>
         </div>
-        <Stage3D kind="rig" interactive={false} className="h-[46vh] min-h-80 md:h-[68vh]" />
+        <Stage3D kind="rig" interactive={false} defer className="h-[46vh] min-h-80 md:h-[68vh]" />
       </section>
 
       <section aria-label="Ways to break a PC" className="mt-10 border-y border-line bg-card/60">
