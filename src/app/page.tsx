@@ -37,7 +37,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3 md:grid-rows-2">
+      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3">
         <Link href="/build" className="panel panel-hover p-8 md:col-span-2 md:row-span-2" style={{ "--cut": "28px" } as React.CSSProperties}>
           <h2 className="font-display text-4xl font-bold">Build Lab</h2>
           <p className="mt-3 max-w-md text-mute">Three cases, {BREAKS.length} ways to get it wrong, and one way to get it right. Every failure explains the real fault behind it.</p>
@@ -54,6 +54,10 @@ export default function Home() {
         <Link href="/learn" className="panel panel-hover p-7">
           <h2 className="font-display text-2xl font-bold">Learn the parts</h2>
           <p className="mt-2 text-mute">Turn each component around in 3D, see what it does, and answer one question about it.</p>
+        </Link>
+        <Link href="/components" className="panel panel-hover order-last p-7 md:col-span-3">
+          <h2 className="font-display text-2xl font-bold">Components guide</h2>
+          <p className="mt-2 max-w-2xl text-mute">New to computers? Start here. Every part explained in plain words: what it is like, what it does, where it lives and what plugs into it.</p>
         </Link>
         <Link href="/fix" className="panel panel-hover p-7">
           <h2 className="font-display text-2xl font-bold">Fix-It missions</h2>

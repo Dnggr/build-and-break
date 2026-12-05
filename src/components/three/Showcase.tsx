@@ -5,7 +5,8 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
 import { FrameWatch, useQuality } from "./quality";
-import { CaseModel, Cooler, Cpu, Gpu, Hdd, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Ssd25, Standoffs } from "./models";
+import Monitor from "./Monitor";
+import { CaseModel, Cooler, Cpu, Fan, Gpu, Hdd, IoShield, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Ssd25, Standoffs, WifiCard } from "./models";
 
 const FX_ON = { screen: false, fans: true, hot: false, boom: false, sparks: false, smoke: null };
 
@@ -20,6 +21,10 @@ function Model({ kind }: { kind: string }) {
     case "sata": return <group rotation={[0.9, 0, 0]}><Hdd /><group position={[1.1, 0, 0]}><Ssd25 /></group></group>;
     case "psu": return <Psu manual on sw={230} />;
     case "case": return <group><CaseModel /><group position={[-0.75, 0.55, 0.05]}><Standoffs /></group></group>;
+    case "fan": return <Fan r={0.6} on square />;
+    case "shield": return <group rotation={[0, 0, Math.PI / 2]}><group rotation={[0, -Math.PI / 2, 0]}><IoShield /></group></group>;
+    case "cards": return <group rotation={[1.1, 0, 0]}><WifiCard /><group position={[0.2, 0, 1.1]}><WifiCard sound /></group></group>;
+    case "monitor": return <Monitor x={0} lines={["Hello.", "I am the screen.", "I show what the computer is doing."]} live success={false} port={null} />;
     case "laptop": return <Laptop />;
     case "printer": return <Printer />;
     default: return <PCRig installed={FULL_BUILD} fx={FX_ON} />;

@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { THEMES, useGame } from "@/lib/store";
 
-const LINKS = [["/build", "Build"], ["/learn", "Learn"], ["/fix", "Fix-It"]] as const;
+/** Path, label, and a shorter label for narrow phones. */
+const LINKS = [["/build", "Build", "Build"], ["/components", "Components", "Parts"], ["/learn", "Learn", "Learn"], ["/fix", "Fix-It", "Fix"]] as const;
 const SWATCH = { pcb: "#e9b949", midnight: "#22d3ee", daylight: "#0071e3", sunset: "#ff7a45" } as const;
 
 export default function Nav() {
@@ -28,10 +29,10 @@ export default function Nav() {
     <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-line bg-card/70 backdrop-blur-xl">
       <nav className="mx-auto flex h-full max-w-6xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
         <Link href="/" className="mr-auto font-display text-base font-bold tracking-wide transition hover:text-accent"><span className="sm:hidden">B<span className="text-accent">&amp;</span>B</span><span className="hidden sm:inline">Build <span className="text-accent">&amp;</span> Break</span></Link>
-        {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className={`relative px-2 py-1.5 font-display font-semibold transition min-[360px]:px-2.5 sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
+        {LINKS.map(([href, label, short]) => (
+          <Link key={href} href={href} className={`relative px-1.5 py-1.5 font-display font-semibold transition min-[380px]:px-2.5 sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
             {path === href && <motion.span layoutId="nav-pill" className="btn absolute inset-0 bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
-            <span className="relative">{label}</span>
+            <span className="relative"><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>
           </Link>
         ))}
         {/* Small screens get one swatch that steps through the themes; wider ones get all four. */}
