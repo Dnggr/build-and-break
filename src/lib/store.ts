@@ -1,12 +1,15 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { canInstall, Installed, partById, removeSlot, Slot } from "./parts";
+import { canInstall, Installed, Part, partById, removeSlot, Slot } from "./parts";
 import { evaluate, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
 export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" }
-export const THEMES = ["midnight", "daylight", "sunset"] as const;
+export const THEMES = ["pcb", "midnight", "daylight", "sunset"] as const;
+export const LOOK0 = { body: "#f5f5f7", glow: "#3aa0ff", cable: "#1d1d1f" };
+export type Look = typeof LOOK0;
+const EMPTY: Installed = { case: "case-mid" };
 export type Theme = (typeof THEMES)[number];
 const applyTheme = (t: Theme) => { if (typeof document !== "undefined") document.documentElement.dataset.theme = t; };
 
@@ -33,6 +36,8 @@ interface Game {
   missions: string[];
   muted: boolean;
   labels: boolean;
+  look: Look;
+  pulse: { slot: Slot; len?: number; n: number } | null;
 
   select: (id: string | null) => void;
   toggleGroup: (title: string, slots: Slot[]) => void;
@@ -50,8 +55,12 @@ interface Game {
   clearToast: () => void;
   toggleMute: () => void;
   toggleLabels: () => void;
+  setLook: (key: keyof Look, color: string) => void;
   mark: (list: "quizzes" | "missions", id: string) => void;
 }
+
+/** What stays installed when `part` replaces whatever is in its slot. Swapping the case keeps everything. */
+const swapBase = (ins: Installed, part: Part) => (ins[part.slot] && part.slot !== "case" ? removeSlot(ins, part.slot) : ins);
 
 let timers: ReturnType<typeof setTimeout>[] = [];
 const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
@@ -59,10 +68,10 @@ const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 export const useGame = create<Game>()(
   persist(
     (set, get) => ({
-      installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
-      focus: "standoffs", openGroup: "Case prep", dragId: null, snap: false,
+      installed: EMPTY, look: LOOK0, pulse: null, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
+      focus: null, openGroup: "Case", dragId: null, snap: false,
       fx: FX0, runId: 0, toast: null,
-      theme: "midnight", discovered: [], quizzes: [], missions: [], muted: false, labels: true,
+      theme: "pcb", discovered: [], quizzes: [], missions: [], muted: false, labels: true,
 
       select: (id) => set({ selected: id, ...(id && partById(id) ? { focus: partById(id)!.slot } : {}) }),
       toggleGroup: (title, slots) => {
@@ -74,8 +83,7 @@ export const useGame = create<Game>()(
       why: (id) => {
         const part = partById(id);
         if (!part) return "Unknown part.";
-        const base = get().installed[part.slot] ? removeSlot(get().installed, part.slot) : get().installed;
-        const check = canInstall(part, base);
+        const check = canInstall(part, swapBase(get().installed, part));
         return check.ok ? null : check.reason;
       },
       setTheme: (theme) => { applyTheme(theme); set({ theme }); },
@@ -85,14 +93,14 @@ export const useGame = create<Game>()(
       install: (id) => {
         const part = partById(id);
         if (!part || get().phase !== "build") return;
-        const base = get().installed[part.slot] ? removeSlot(get().installed, part.slot) : get().installed;
+        const base = swapBase(get().installed, part);
         const check = canInstall(part, base);
         if (!check.ok) { sfx.deny(); get().say(check.reason); return; }
         sfx.click();
-        set({ installed: { ...base, [part.slot]: id }, selected: null, toast: null, ...(part.manualSwitch ? { psuSwitch: 115 as const } : {}) });
+        set({ installed: { ...base, [part.slot]: id }, selected: null, toast: null, pulse: { slot: part.slot, len: part.len, n: Date.now() }, ...(part.manualSwitch ? { psuSwitch: 115 as const } : {}) });
       },
       remove: (slot) => {
-        if (get().phase !== "build") return;
+        if (get().phase !== "build" || slot === "case") return;
         if (slot === "standoffs" && get().installed.mobo) { sfx.deny(); get().say("The motherboard is sitting on the standoffs. Remove the motherboard first."); return; }
         set({ installed: removeSlot(get().installed, slot) });
       },
@@ -130,18 +138,22 @@ export const useGame = create<Game>()(
       back: () => {
         clearTimers();
         const blown = get().outcome?.kind === "explode";
-        set({ phase: "build", outcome: null, fx: FX0, ...(blown ? { installed: {}, psuSwitch: 115 as const } : {}) });
+        set({ phase: "build", outcome: null, fx: FX0, ...(blown ? { installed: { case: get().installed.case }, psuSwitch: 115 as const } : {}) });
       },
-      resetBuild: () => { clearTimers(); set({ installed: {}, psuSwitch: 115, selected: null, phase: "build", outcome: null, fx: FX0, openGroup: "Case prep", focus: "standoffs" }); },
+      resetBuild: () => { clearTimers(); set({ installed: { case: get().installed.case }, psuSwitch: 115, selected: null, phase: "build", outcome: null, fx: FX0, openGroup: "Case", focus: null }); },
 
+      setLook: (key, color) => set({ look: { ...get().look, [key]: color } }),
       toggleLabels: () => set({ labels: !get().labels }),
       toggleMute: () => { const muted = !get().muted; setMuted(muted); set({ muted }); },
       mark: (list, id) => { if (!get()[list].includes(id)) set((s) => ({ [list]: [...s[list], id] })); },
     }),
     {
       name: "build-and-break",
+      version: 2,
+      // Version 2 introduced the circuit-board theme as the default look.
+      migrate: (old) => ({ ...(old as object), theme: "pcb" }),
       skipHydration: true,
-      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labels: s.labels }),
+      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labels: s.labels, look: s.look }),
       onRehydrateStorage: () => (s) => { if (s) { setMuted(s.muted); applyTheme(s.theme); } },
     },
   ),

@@ -6,29 +6,38 @@ import { motion } from "framer-motion";
 import { THEMES, useGame } from "@/lib/store";
 
 const LINKS = [["/build", "Build"], ["/learn", "Learn"], ["/fix", "Fix-It"]] as const;
-const SWATCH = { midnight: "#22d3ee", daylight: "#0071e3", sunset: "#ff7a45" } as const;
+const SWATCH = { pcb: "#e9b949", midnight: "#22d3ee", daylight: "#0071e3", sunset: "#ff7a45" } as const;
 
 export default function Nav() {
   const path = usePathname();
   const theme = useGame((s) => s.theme);
   const muted = useGame((s) => s.muted);
   const { toggleMute, setTheme } = useGame.getState();
-  useEffect(() => { void useGame.persist.rehydrate(); }, []);
+  useEffect(() => {
+    void useGame.persist.rehydrate();
+    // Feeds the pointer position to the .cursor-glow backdrop.
+    const move = (e: PointerEvent) => {
+      document.documentElement.style.setProperty("--mx", `${e.clientX}px`);
+      document.documentElement.style.setProperty("--my", `${e.clientY}px`);
+    };
+    window.addEventListener("pointermove", move);
+    return () => window.removeEventListener("pointermove", move);
+  }, []);
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-12 border-b border-line bg-card/70 backdrop-blur-xl">
       <nav className="mx-auto flex h-full max-w-6xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
-        <Link href="/" className="mr-auto font-semibold tracking-tight transition hover:text-accent">Build <span className="text-accent">&amp;</span> Break</Link>
+        <Link href="/" className="mr-auto font-display text-base font-bold tracking-wide transition hover:text-accent"><span className="sm:hidden">B<span className="text-accent">&amp;</span>B</span><span className="hidden sm:inline">Build <span className="text-accent">&amp;</span> Break</span></Link>
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className={`relative rounded-full px-2.5 py-1.5 transition sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
-            {path === href && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
+          <Link key={href} href={href} className={`relative px-2.5 py-1.5 font-display font-semibold transition sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
+            {path === href && <motion.span layoutId="nav-pill" className="btn absolute inset-0 bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
             <span className="relative">{label}</span>
           </Link>
         ))}
-        <div className="ml-1 flex items-center gap-1.5 rounded-full border border-line px-2 py-1.5" role="group" aria-label="Colour theme">
+        <div className="ml-1 flex items-center gap-1 rounded-full border border-line px-1.5 py-1.5 sm:gap-1.5 sm:px-2" role="group" aria-label="Colour theme">
           {THEMES.map((t) => (
             <button key={t} onClick={() => setTheme(t)} aria-label={`${t} theme`} title={`${t} theme`}
-              className={`h-4 w-4 rounded-full transition hover:scale-125 ${theme === t ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
+              className={`h-3.5 w-3.5 rounded-full transition sm:h-4 sm:w-4 hover:scale-125 ${theme === t ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
               style={{ background: SWATCH[t] }} />
           ))}
         </div>

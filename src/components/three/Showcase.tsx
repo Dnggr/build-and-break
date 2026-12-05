@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
-import { CaseModel, Cooler, Cpu, Gpu, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Standoffs } from "./models";
+import { CaseModel, Cooler, Cpu, Gpu, Hdd, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Standoffs } from "./models";
 
 const FX_ON = { screen: false, fans: true, hot: false, boom: false, sparks: false, smoke: null };
 
@@ -12,10 +12,10 @@ function Model({ kind }: { kind: string }) {
   switch (kind) {
     case "mobo": return <Motherboard on />;
     case "cpu": return <group><Cpu /><group position={[0, 0, 0.055]}><Paste /></group></group>;
-    case "cooler": return <Cooler on />;
+    case "cooler": return <group><Cooler on /><group position={[1.5, 0, 0]}><Cooler on tall /></group></group>;
     case "ram": return <Ram on />;
     case "gpu": return <group rotation={[-0.5, 0, 0]}><Gpu on /></group>;
-    case "ssd": return <Ssd />;
+    case "ssd": return <group><Ssd /><group position={[0, -0.9, 0]} rotation={[Math.PI / 2, 0, 0]}><Hdd /></group></group>;
     case "psu": return <Psu manual on sw={230} />;
     case "case": return <group><CaseModel /><group position={[-0.75, 0.55, 0.05]}><Standoffs /></group></group>;
     case "laptop": return <Laptop />;

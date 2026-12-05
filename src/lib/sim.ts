@@ -36,6 +36,7 @@ export const ENDINGS: { id: string; label: string }[] = [
   { id: "gpu-unpowered", label: "Graphics card unpowered" },
   { id: "wrong-port", label: "Wrong video port" },
   { id: "underpowered", label: "Power supply too weak" },
+  { id: "weak-cooler", label: "Cooler too small" },
   { id: "no-paste", label: "No thermal paste" },
   { id: "no-boot", label: "No boot drive" },
   { id: "success", label: "First boot" },
@@ -84,7 +85,7 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
   if (!ins.display) return O("no-monitor", "nodisplay", "It runs, but the screen is black",
     "One short beep, fans spinning, but no picture.", "The monitor is not plugged into anything.",
     "Connect the monitor cable.");
-  const gpuPowered = !!gpu && !!ins.cpcie;
+  const gpuPowered = !!gpu && (!!ins.cpcie || gpu.needsPower === false);
   if (ins.display === "disp-mobo" && !cpu.igpu) return O(gpu ? "wrong-port" : "no-graphics", "nodisplay", "It runs, but the screen is black",
     "The PC sounds fine, but the monitor says \"No signal\".",
     gpu
@@ -99,44 +100,50 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     ["No signal"]);
 
   const usesGpu = ins.display === "disp-gpu";
-  const need = (cpu.tdp ?? 0) + (gpu && ins.cpcie ? gpu.draw ?? 0 : 0) + 75;
+  const need = (cpu.tdp ?? 0) + (gpuPowered ? gpu?.draw ?? 0 : 0) + 75;
   if (need > (psu.watts ?? 0)) return O("underpowered", "shutdown", "Shuts off under load",
     "It starts, reaches the desktop, then switches off the moment the graphics card works hard.",
     `These parts need about ${need} W but the power supply can only give ${psu.watts} W. Its protection circuit cut the power.`,
     "Use a stronger power supply or a less hungry graphics card.",
     ["Starting up…", "Loading desktop…"]);
+  const cooler = partById(ins.cooler);
+  if ((cooler?.cools ?? 0) < (cpu.tdp ?? 0)) return O("weak-cooler", "overheat", "Overheats under load",
+    "It starts and idles fine, then overheats as soon as the processor works hard.",
+    `The ${cpu.name} gives off up to ${cpu.tdp} W of heat, but this cooler can only remove about ${cooler?.cools} W.`,
+    "Fit a bigger cooler, or use a processor that runs cooler.",
+    ["Starting up…", "CPU temperature: 68 °C", "CPU temperature: 99 °C", "CPU over temperature! Shutting down."]);
   if (!ins.paste) return O("no-paste", "overheat", "Overheats and shuts down",
     "It starts normally, then gets hotter and hotter until it switches off.",
     "There is no thermal paste between the CPU and the cooler. Tiny air gaps trap the heat in the CPU.",
     "Remove the cooler, add a pea-sized dot of thermal paste, and refit the cooler.",
     ["Starting up…", "CPU temperature: 71 °C", "CPU temperature: 96 °C", "CPU over temperature! Shutting down."]);
-  if (!ins.ssd) return O("no-boot", "noboot", "No boot device",
+  if (!ins.ssd && !ins.hdd) return O("no-boot", "noboot", "No boot device",
     "The hardware works. The screen shows a start-up message, then stops.",
     "There is no drive, so there is no operating system to load.",
-    "Install the SSD.",
+    "Install the SSD or the hard drive.",
     ["Memory OK · 16 GB", "Checking drives…", "No boot device found.", "Insert boot media and press any key."]);
 
   return O("success", "success", "It boots!",
     "One short beep, fans spinning, and a picture on the screen.",
     "Every part is compatible, powered, cooled and connected.",
     "Now try breaking it on purpose. Every failure teaches you a real fault.",
-    ["Build & Break BIOS", `${cpu.name} · 16 GB ${partById(ins.ram)?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`, "Boot drive: 1 TB NVMe SSD", "Starting operating system… ✓"]);
+    ["Build & Break BIOS", `${cpu.name} · 16 GB ${partById(ins.ram)?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`, `Boot drive: ${ins.ssd ? "1 TB NVMe SSD" : "2 TB hard drive"}`, "Starting operating system… ✓"]);
 }
 
 /** The next sensible step, used by the Hint button. */
 export function nextHint(ins: Installed, psuSwitch: number): string {
   const steps: [boolean, string][] = [
-    [!ins.standoffs && !ins.mobo, "Start with the standoffs. They go in the case before the motherboard."],
+    [!ins.standoffs && !ins.mobo, "Fit the standoffs. They go in the case before the motherboard."],
     [!ins.mobo, "Install a motherboard."],
     [!ins.cpu, "Install the CPU that matches the motherboard's socket."],
     [!ins.paste && !ins.cooler, "Put thermal paste on the CPU."],
     [!ins.cooler, "Fit the cooler on the CPU."],
     [!ins.ram, "Install memory of the type the motherboard takes."],
-    [!ins.ssd, "Install the SSD."],
+    [!ins.ssd && !ins.hdd, "Install the SSD."],
     [!ins.psu, "Install a power supply."],
     [!ins.c24, "Connect the 24-pin motherboard power cable."],
     [!ins.ccpu, "Connect the 8-pin CPU power cable."],
-    [!!ins.gpu && !ins.cpcie, "The graphics card needs its PCIe power cable."],
+    [!!ins.gpu && !ins.cpcie && partById(ins.gpu)?.needsPower !== false, "The graphics card needs its PCIe power cable."],
     [!ins.cfp, "Connect the front-panel connector so the power button works."],
     [!ins.display, "Plug in the monitor."],
     [!!partById(ins.psu)?.manualSwitch && psuSwitch !== WALL_VOLTAGE, "Check the voltage switch on the power supply."],

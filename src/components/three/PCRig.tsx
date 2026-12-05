@@ -1,20 +1,21 @@
 "use client";
-import { ReactNode, useEffect, useMemo, useRef } from "react";
+import { ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Environment, Html, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { Installed, partById, Slot } from "@/lib/parts";
 import type { Fx } from "@/lib/store";
-import { Cable, CaseModel, Cooler, Cpu, Gpu, gpuLength, Motherboard, Paste, Psu, Ram, Ssd, Standoffs, V3 } from "./models";
+import { Cable, CaseModel, CASES, Cooler, Cpu, Gpu, Hdd, LookContext, Motherboard, Paste, Psu, Ram, Ssd, Standoffs, V3 } from "./models";
 
 const M: V3 = [-0.75, 0.55, 0.12]; // motherboard centre
 const PSU_AT: V3 = [-1.5, -1.84, 0.76];
 const CPU_XY: [number, number] = [M[0] - 0.15, M[1] + 0.8];
-const gpuAt = (big?: boolean): V3 => [M[0] - 1.2 + gpuLength(big) / 2, M[1] - 0.37, 0.77];
-const gpuPlug = (big?: boolean): V3 => [gpuLength(big) - 2.45, 0.28, 1.36];
+const gpuAt = (len = 2.5): V3 => [M[0] - 1.2 + len / 2, M[1] - 0.37, 0.77];
+const gpuPlug = (len = 2.5): V3 => [len - 2.45, 0.28, 1.36];
+const hddAt = (xr: number): V3 => [xr - 0.75, -2.17, 0.75];
 
 /** Where each slot sits and how big its highlight box is. */
-export function slotBox(slot: Slot, big?: boolean): { at: V3; size: V3 } | null {
+export function slotBox(slot: Slot, len = 2.5, xr = CASES.mid.xr): { at: V3; size: V3 } | null {
   switch (slot) {
     case "standoffs": return { at: [M[0], M[1], 0.06], size: [2.5, 3.1, 0.12] };
     case "mobo": return { at: M, size: [2.5, 3.1, 0.16] };
@@ -23,11 +24,12 @@ export function slotBox(slot: Slot, big?: boolean): { at: V3; size: V3 } | null 
     case "cooler": return { at: [...CPU_XY, 0.64], size: [1.1, 1.1, 0.8] };
     case "ram": return { at: [M[0] + 0.81, M[1] + 0.75, 0.34], size: [0.42, 1.4, 0.36] };
     case "ssd": return { at: [M[0], M[1] + 0.18, 0.18], size: [0.86, 0.28, 0.08] };
-    case "gpu": return { at: gpuAt(big), size: [gpuLength(big) + 0.05, 0.46, 1.12] };
+    case "gpu": return { at: gpuAt(len), size: [len + 0.05, 0.46, 1.12] };
+    case "hdd": return { at: hddAt(xr), size: [1.05, 0.3, 1.45] };
     case "psu": return { at: PSU_AT, size: [1.55, 0.9, 1.45] };
     case "c24": return { at: [M[0] + 1.14, M[1] + 0.6, 0.3], size: [0.3, 0.6, 0.3] };
     case "ccpu": return { at: [M[0] - 0.7, M[1] + 1.44, 0.28], size: [0.36, 0.26, 0.3] };
-    case "cpcie": return { at: gpuPlug(big), size: [0.4, 0.3, 0.2] };
+    case "cpcie": return { at: gpuPlug(len), size: [0.4, 0.3, 0.2] };
     case "cfp": return { at: [M[0] + 1.0, M[1] - 1.42, 0.25], size: [0.4, 0.22, 0.3] };
     default: return null;
   }
@@ -187,7 +189,7 @@ function Label({ at, text }: { at: V3; text: string }) {
 }
 
 /** Name and anchor point for each installed part. Parts hidden under another part get no label. */
-function labelsFor(ins: Installed): [string, V3][] {
+function labelsFor(ins: Installed, xr: number): [string, V3][] {
   const all: [unknown, string, V3][] = [
     [ins.standoffs && !ins.mobo, "Standoffs", [M[0], M[1], 0.12]],
     [ins.mobo, "Motherboard", [M[0] - 0.75, M[1] - 1.25, 0.2]],
@@ -196,20 +198,42 @@ function labelsFor(ins: Installed): [string, V3][] {
     [ins.cooler, "Cooler", [CPU_XY[0] - 0.2, CPU_XY[1] + 0.2, 0.95]],
     [ins.ram, "Memory", [M[0] + 0.81, M[1] + 1.25, 0.5]],
     [ins.ssd, "SSD", [M[0] + 0.25, M[1] + 0.18, 0.2]],
+    [ins.hdd, "Hard drive", [xr - 0.75, -2.0, 1.2]],
     [ins.gpu, "Graphics card", [M[0] - 0.6, M[1] - 0.37, 1.32]],
     [ins.psu, "Power supply", [PSU_AT[0] - 0.2, PSU_AT[1] + 0.43, 1.2]],
-    [ins.c24, "24-pin power", [1.3, 0.2, 0.5]],
+    [ins.c24, "24-pin power", [Math.min(1.3, xr - 0.25), 0.2, 0.5]],
     [ins.ccpu, "CPU power", [-2.15, 0.6, 0.15]],
-    [ins.cpcie, "Graphics power", [0.95, -1.0, 1.3]],
-    [ins.cfp, "Front panel", [1.4, -1.5, 0.2]],
+    [ins.cpcie, "Graphics power", [Math.min(0.95, xr - 0.25), -1.0, 1.3]],
+    [ins.cfp, "Front panel", [(xr + 0.25) / 2 + 0.2, -1.5, 0.2]],
   ];
   return all.filter(([shown]) => shown).map(([, text, at]) => [text, at]);
+}
+
+/** A ring that bursts outward where a part has just been installed. */
+function Pulse({ at, size }: { at: V3; size: number }) {
+  const { glow } = useContext(LookContext);
+  const mesh = useRef<THREE.Mesh>(null);
+  const t = useRef(0);
+  useFrame((_, dt) => {
+    const m = mesh.current;
+    if (!m) return;
+    t.current = Math.min(1, t.current + dt * 1.8);
+    m.scale.setScalar(0.3 + t.current * 1.3);
+    (m.material as THREE.MeshBasicMaterial).opacity = 1 - t.current;
+    m.visible = t.current < 1;
+  });
+  return (
+    <mesh ref={mesh} position={[at[0], at[1], at[2] + 0.3]}>
+      <torusGeometry args={[size, 0.03, 6, 48]} />
+      <meshBasicMaterial color={glow} transparent depthTest={false} toneMapped={false} />
+    </mesh>
+  );
 }
 
 const SMOKE_AT: Record<"psu" | "mobo" | "cpu", V3> = { psu: PSU_AT, mobo: [M[0], M[1] - 0.6, 0.2], cpu: [...CPU_XY, 0.4] };
 
 export const FULL_BUILD: Installed = {
-  standoffs: "standoffs", mobo: "mb-am5", cpu: "cpu-am5", paste: "paste", cooler: "cooler", ram: "ram-ddr5", ssd: "ssd",
+  case: "case-mid", standoffs: "standoffs", mobo: "mb-am5", cpu: "cpu-am5", paste: "paste", cooler: "cooler", ram: "ram-ddr5", ssd: "ssd",
   gpu: "gpu-mid", psu: "psu-750", c24: "c24", ccpu: "ccpu", cpcie: "cpcie", cfp: "cfp", display: "disp-gpu",
 };
 
@@ -219,11 +243,12 @@ interface RigProps {
   psuSwitch?: number;
   runId?: number;
   labels?: boolean;
-  ghost?: { slot: Slot; big?: boolean; snap?: boolean } | null;
+  ghost?: { slot: Slot; len?: number; snap?: boolean } | null;
+  pulse?: { slot: Slot; len?: number; n: number } | null;
   onGhost?: () => void;
 }
 
-export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels = false, ghost, onGhost }: RigProps) {
+export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels = false, ghost, pulse, onGhost }: RigProps) {
   const root = useRef<THREE.Group>(null);
   const shake = useRef(0);
   useEffect(() => { if (fx.boom) shake.current = 0.5; else if (fx.sparks) shake.current = 0.08; }, [fx.boom, fx.sparks]);
@@ -236,34 +261,43 @@ export function PCRig({ installed: ins, fx, psuSwitch = 230, runId = 0, labels =
 
   const mobo = partById(ins.mobo), gpu = partById(ins.gpu), psu = partById(ins.psu);
   const on = fx.fans, boom = fx.boom;
-  const big = gpu?.big;
-  const plug = gpuPlug(big);
-  const cables = useMemo(() => ({
-    c24: [[-0.8, -1.42, 1.0], [1.25, -1.6, 0.7], [1.3, 0.6, 0.45], [M[0] + 1.14, M[1] + 0.6, 0.3]] as V3[],
-    ccpu: [[-2.0, -1.42, 0.4], [-2.18, 0.2, 0.12], [-2.05, 2.0, 0.2], [M[0] - 0.7, M[1] + 1.44, 0.26]] as V3[],
-    cfp: [[2.25, -1.3, 0.6], [1.4, -1.5, 0.2], [M[0] + 1.0, M[1] - 1.42, 0.2]] as V3[],
-  }), []);
-  const pcie = useMemo<V3[]>(() => [[-0.9, -1.42, 1.1], [0.95, -1.0, 1.3], [0.85, -0.1, 1.5], plug], [plug[0]]); // eslint-disable-line react-hooks/exhaustive-deps
-  const g = ghost ? slotBox(ghost.slot, ghost.big) : null;
+  const kind = partById(ins.case)?.caseKind ?? "mid";
+  const xr = CASES[kind].xr, len = gpu?.len;
+  // Cables hug the front wall, so they follow it when the case gets narrower.
+  const cables = useMemo(() => {
+    const edge = Math.min(1.3, xr - 0.25), plug = gpuPlug(len), hdd = hddAt(xr);
+    return {
+      c24: [[-0.8, -1.42, 1.0], [edge - 0.05, -1.6, 0.7], [edge, 0.6, 0.45], [M[0] + 1.14, M[1] + 0.6, 0.3]] as V3[],
+      ccpu: [[-2.0, -1.42, 0.4], [-2.18, 0.2, 0.12], [-2.05, 2.0, 0.2], [M[0] - 0.7, M[1] + 1.44, 0.26]] as V3[],
+      cfp: [[xr - 0.05, -1.3, 0.6], [(xr + 0.25) / 2 + 0.2, -1.5, 0.2], [M[0] + 1.0, M[1] - 1.42, 0.2]] as V3[],
+      pcie: [[-0.9, -1.42, 1.1], [edge - 0.35, -1.0, 1.3], [edge - 0.45, -0.1, 1.5], plug] as V3[],
+      sata: [[hdd[0], hdd[1] + 0.13, 0.2], [hdd[0] + 0.1, -1.4, 0.15], [M[0] + 1.12, M[1] - 0.35, 0.2]] as V3[],
+    };
+  }, [xr, len]);
+  const g = ghost ? slotBox(ghost.slot, ghost.len, xr) : null;
+  const p = pulse ? slotBox(pulse.slot, pulse.len, xr) : null;
 
   return (
     <group ref={root}>
-      <CaseModel on={on} />
+      <CaseModel kind={kind} on={on} />
       {ins.standoffs && <Mount at={[M[0], M[1], 0.05]} boom={boom}><Standoffs /></Mount>}
-      {mobo && <Mount key={mobo.id} at={M} boom={boom}><Motherboard accent={mobo.socket === "AM5" ? "#0071e3" : "#ff9f0a"} on={on} /></Mount>}
+      {mobo && <Mount key={mobo.id} at={M} boom={boom}><Motherboard on={on} /></Mount>}
       {ins.cpu && <Mount key={ins.cpu} at={[...CPU_XY, 0.19]} boom={boom}><Cpu hot={fx.hot} /></Mount>}
       {ins.paste && <Mount at={[...CPU_XY, 0.245]} boom={boom}><Paste /></Mount>}
-      {ins.cooler && <Mount at={[...CPU_XY, 0.24]} boom={boom}><Cooler on={on} /></Mount>}
-      {ins.ram && <Mount key={ins.ram} at={[M[0] + 0.81, M[1] + 0.75, 0.2]} boom={boom}><Ram ddr4={ins.ram === "ram-ddr4"} on={on} /></Mount>}
+      {ins.cooler && <Mount key={ins.cooler} at={[...CPU_XY, 0.24]} boom={boom}><Cooler on={on} tall={partById(ins.cooler)?.tall} /></Mount>}
+      {ins.ram && <Mount key={ins.ram} at={[M[0] + 0.81, M[1] + 0.75, 0.2]} boom={boom}><Ram ddr4={partById(ins.ram)?.ramType === "DDR4"} on={on} /></Mount>}
       {ins.ssd && <Mount at={[M[0], M[1] + 0.18, 0.17]} boom={boom}><Ssd /></Mount>}
-      {gpu && <Mount key={gpu.id} at={gpuAt(big)} boom={boom}><Gpu big={big} on={on && !!ins.cpcie} /></Mount>}
-      {psu && <Mount key={psu.id} at={PSU_AT} boom={boom}><Psu manual={psu.manualSwitch} on={on} sw={psuSwitch} /></Mount>}
-      {ins.c24 && <Mount at={cables.c24[0]} boom={boom}><Cable pts={cables.c24} radius={0.06} /></Mount>}
+      {gpu && <Mount key={gpu.id} at={gpuAt(len)} boom={boom}><Gpu len={len} on={on && (!!ins.cpcie || gpu.needsPower === false)} /></Mount>}
+      {ins.hdd && <Mount key={`hdd${kind}`} at={hddAt(xr)} boom={boom}><Hdd /></Mount>}
+      {ins.hdd && <Mount key={`sata${kind}`} at={cables.sata[0]} boom={boom}><Cable pts={cables.sata} radius={0.025} color="#c0392b" /></Mount>}
+      {psu && <Mount key={psu.id} at={PSU_AT} boom={boom}><Psu manual={psu.manualSwitch} on={on} sw={psuSwitch} tier={[450, 550, 750, 1000].indexOf(psu.watts ?? 750)} /></Mount>}
+      {ins.c24 && <Mount key={`c24${kind}`} at={cables.c24[0]} boom={boom}><Cable pts={cables.c24} radius={0.06} /></Mount>}
       {ins.ccpu && <Mount at={cables.ccpu[0]} boom={boom}><Cable pts={cables.ccpu} /></Mount>}
-      {ins.cpcie && <Mount key={`pcie${big}`} at={pcie[0]} boom={boom}><Cable pts={pcie} /></Mount>}
-      {ins.cfp && <Mount at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
+      {ins.cpcie && <Mount key={`pcie${len}${kind}`} at={cables.pcie[0]} boom={boom}><Cable pts={cables.pcie} /></Mount>}
+      {ins.cfp && <Mount key={`cfp${kind}`} at={cables.cfp[0]} boom={boom}><Cable pts={cables.cfp} radius={0.03} color="#636366" /></Mount>}
 
-      {labels && !boom && labelsFor(ins).map(([text, at]) => <Label key={text} at={at} text={text} />)}
+      {labels && !boom && labelsFor(ins, xr).map(([text, at]) => <Label key={text} at={at} text={text} />)}
+      {p && <Pulse key={pulse!.n} at={p.at} size={Math.max(...p.size) * 0.45} />}
       {g && <Ghost key={ghost!.slot} at={g.at} size={g.size} snap={ghost!.snap} onClick={onGhost} />}
       {fx.sparks && <Sparks key={`s${runId}`} at={boom ? PSU_AT : SMOKE_AT.mobo} n={boom ? 110 : 50} speed={boom ? 9 : 4} bursts={boom ? 1 : 5} />}
       {fx.smoke && <Smoke key={`k${runId}${fx.smoke}`} at={SMOKE_AT[fx.smoke]} dark={fx.smoke === "psu"} />}

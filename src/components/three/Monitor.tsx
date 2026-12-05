@@ -37,7 +37,7 @@ function draw(ctx: CanvasRenderingContext2D, lines: string[], shown: number, des
  * A desk monitor beside the case. While `live`, it prints `lines` one at a time;
  * a successful boot ends on a desktop. `port` draws the video cable to the right socket.
  */
-export default function Monitor({ lines, live, success, port }: { lines: string[] | null; live: boolean; success: boolean; port: "gpu" | "mobo" | null }) {
+export default function Monitor({ x, lines, live, success, port }: { x: number; lines: string[] | null; live: boolean; success: boolean; port: "gpu" | "mobo" | null }) {
   const canvas = useMemo(() => Object.assign(document.createElement("canvas"), { width: W, height: H }), []);
   const texture = useMemo(() => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t; }, [canvas]);
   const state = useRef({ t: 0, drawn: -1 });
@@ -57,12 +57,12 @@ export default function Monitor({ lines, live, success, port }: { lines: string[
   });
 
   const cable = useMemo<V3[] | null>(() => port && [
-    [4.3, -1.5, -0.1], [3.2, -2.42, -0.5], [0, -2.42, -0.7], [-2.75, -2.2, -0.2], [-2.5, port === "gpu" ? 0.18 : 1.5, 0.35],
-  ], [port]);
+    [x - 0.2, -1.5, -0.1], [x - 1.3, -2.42, -0.5], [0, -2.42, -0.7], [-2.75, -2.2, -0.2], [-2.5, port === "gpu" ? 0.18 : 1.5, 0.35],
+  ], [port, x]);
 
   return (
     <group>
-      <group position={[4.5, -0.85, 0.3]} rotation={[0, -0.38, 0]}>
+      <group position={[x, -0.85, 0.3]} rotation={[0, -0.38, 0]}>
         <B s={[3.2, 1.9, 0.09]} c="#1d1d1f" r={0.35} />
         <mesh position={[0, 0, 0.05]}>
           <planeGeometry args={[3.04, 1.71]} />
@@ -72,7 +72,7 @@ export default function Monitor({ lines, live, success, port }: { lines: string[
         <B p={[0, -1.61, 0.05]} s={[1.3, 0.05, 0.75]} c="#c7c9ce" m={0.8} r={0.3} />
         <B p={[1.45, -0.87, 0.05]} s={[0.05, 0.03, 0.01]} c="#ffffff" e={live ? "#34d399" : undefined} />
       </group>
-      {cable && <group key={port ?? ""} position={cable[0]}><Cable pts={cable} radius={0.035} color="#3a3a3c" /></group>}
+      {cable && <group key={`${port}${x}`} position={cable[0]}><Cable pts={cable} radius={0.035} color="#3a3a3c" /></group>}
     </group>
   );
 }

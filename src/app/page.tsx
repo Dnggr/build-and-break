@@ -1,37 +1,65 @@
 import Link from "next/link";
 import Stage3D from "@/components/Stage3D";
-import ProgressStrip from "@/components/ProgressStrip";
+import { ENDINGS } from "@/lib/sim";
 
-const MODES = [
-  { href: "/build", title: "Build Lab", text: "Assemble a PC part by part, then press the power button. It boots, beeps, smokes or explodes.", cta: "Start building" },
-  { href: "/learn", title: "Learn the parts", text: "Turn each component around in 3D, see what it does, and take a one-question quiz.", cta: "Open the guide" },
-  { href: "/fix", title: "Fix-It missions", text: "Diagnose broken PCs, laptops and printers from their symptoms.", cta: "Take a case" },
-];
+const BREAKS = ENDINGS.filter((e) => e.id !== "success").map((e) => e.label);
+const STEPS = ["Pick a case and its colours", "Drag in the parts and cables", "Press power and see what happens"];
 
 export default function Home() {
   return (
-    <main className="pt-12">
-      <section className="rise mx-auto max-w-6xl px-4 pt-14 text-center sm:pt-20">
-        <h1 className="text-5xl font-semibold tracking-tight sm:text-7xl">Build it. Break it.<br /><span className="glow-text">Fix it.</span></h1>
-        <p className="mx-auto mt-5 max-w-xl text-lg text-mute">Learn how a computer goes together by building one in 3D. Mistakes are free here.</p>
-        <div className="mt-7 flex justify-center gap-3">
-          <Link href="/build" className="rounded-full bg-accent px-6 py-3 font-medium text-on transition hover:scale-105 hover:brightness-110 hover:shadow-[0_8px_30px_-6px_var(--accent)]">Start building</Link>
-          <Link href="/learn" className="rounded-full px-6 py-3 font-medium text-accent transition hover:bg-accent/10">Learn the parts</Link>
+    <main className="overflow-x-clip pt-12">
+      <section className="mx-auto grid max-w-6xl items-center gap-2 px-4 pt-10 md:grid-cols-[1fr_1.1fr] md:pt-16">
+        <div>
+          <h1 className="font-display text-[clamp(3.2rem,9vw,6.2rem)] font-bold leading-[0.95]">
+            <span className="rise block">Build it.</span>
+            <span className="rise block" style={{ "--i": 2 } as React.CSSProperties}><span className="glitch" data-text="Break it.">Break it.</span></span>
+            <span className="rise block" style={{ "--i": 4 } as React.CSSProperties}>Fix it.</span>
+          </h1>
+          <p className="rise mt-6 max-w-md text-lg text-mute" style={{ "--i": 6 } as React.CSSProperties}>
+            Put a computer together in 3D and press the power button. It boots, beeps, smokes or explodes, and tells you why.
+          </p>
+          <div className="rise mt-8 flex flex-wrap gap-3" style={{ "--i": 7 } as React.CSSProperties}>
+            <Link href="/build" className="btn bg-accent px-7 py-3.5 text-on">Start building</Link>
+            <Link href="/learn" className="btn bg-line px-7 py-3.5 text-ink">Learn the parts</Link>
+          </div>
         </div>
-        <Stage3D kind="rig" interactive={false} className="mx-auto mt-4 h-[52vh] min-h-80 max-w-4xl" />
+        <Stage3D kind="rig" interactive={false} className="h-[46vh] min-h-80 md:h-[68vh]" />
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3">
-        {MODES.map((m, i) => (
-          <Link key={m.href} href={m.href} style={{ "--i": i + 2 } as React.CSSProperties} className="rise card-hover group rounded-3xl border border-line bg-card p-7">
-            <h2 className="text-2xl font-semibold tracking-tight">{m.title}</h2>
-            <p className="mt-2 text-mute">{m.text}</p>
-            <span className="mt-5 inline-block font-medium text-accent">{m.cta} <span className="inline-block transition group-hover:translate-x-1">→</span></span>
-          </Link>
-        ))}
+      <section aria-label="Ways to break a PC" className="mt-10 border-y border-line bg-card/60">
+        <div className="hazard h-1.5" />
+        <div className="overflow-hidden py-3">
+          <div className="marquee font-display text-sm font-semibold tracking-wide text-mute">
+            {[...BREAKS, ...BREAKS].map((label, i) => (
+              <span key={i} className="flex items-center gap-6 pr-6"><span>{label}</span><span className="text-bad">✕</span></span>
+            ))}
+          </div>
+        </div>
       </section>
 
-      <ProgressStrip />
+      <section className="mx-auto grid max-w-6xl gap-4 px-4 py-14 md:grid-cols-3 md:grid-rows-2">
+        <Link href="/build" className="panel panel-hover p-8 md:col-span-2 md:row-span-2" style={{ "--cut": "28px" } as React.CSSProperties}>
+          <h2 className="font-display text-4xl font-bold">Build Lab</h2>
+          <p className="mt-3 max-w-md text-mute">Three cases, {BREAKS.length} ways to get it wrong, and one way to get it right. Every failure explains the real fault behind it.</p>
+          <ol className="mt-8 space-y-3">
+            {STEPS.map((step, i) => (
+              <li key={step} className="flex items-center gap-4">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-accent font-display font-bold text-accent">{i + 1}</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <span className="btn mt-8 inline-block bg-accent px-6 py-3 text-on">Open the lab</span>
+        </Link>
+        <Link href="/learn" className="panel panel-hover p-7">
+          <h2 className="font-display text-2xl font-bold">Learn the parts</h2>
+          <p className="mt-2 text-mute">Turn each component around in 3D, see what it does, and answer one question about it.</p>
+        </Link>
+        <Link href="/fix" className="panel panel-hover p-7">
+          <h2 className="font-display text-2xl font-bold">Fix-It missions</h2>
+          <p className="mt-2 text-mute">Nine broken PCs, laptops and printers. Investigate the symptoms, then choose the repair.</p>
+        </Link>
+      </section>
     </main>
   );
 }
