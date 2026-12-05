@@ -1,14 +1,16 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { canInstall, partById, Slot } from "@/lib/parts";
+import { PORTS } from "@/lib/guide";
+import { canInstall, GROUPS, partById, Slot, without } from "@/lib/parts";
 import { projector } from "@/lib/projector";
 import { useGame } from "@/lib/store";
 import Monitor from "./Monitor";
-import { CASES, LookContext } from "./models";
-import { PCRig, SceneLights, slotBox } from "./PCRig";
+import { CASES, LookContext, V3 } from "./models";
+import { ghostTip, labelsFor, PCRig, portAt, SceneLights, slotBox } from "./PCRig";
+import { FrameWatch, useQuality } from "./quality";
 
 type Controls = { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void };
 const VIEW_DIR = new THREE.Vector3(0.24, 0.13, 1).normalize();
@@ -18,10 +20,11 @@ function CameraRig({ focus, len, wide, xr, top }: { focus: Slot | null; len?: nu
   const camera = useThree((s) => s.camera);
   const aspect = useThree((s) => s.size.width / s.size.height);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
+  const invalidate = useThree((s) => s.invalidate);
   const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
 
   useEffect(() => {
-    const box = focus ? slotBox(focus, len, xr) : null;
+    const box = focus ? slotBox(focus, len, xr, top) : null;
     const narrow = Math.max(1, 0.95 / aspect);
     // `wide` frames the case and the monitor together; otherwise a slot close-up or the case alone.
     const cx = (xr - 2.33) / 2, cy = (top - 2.33) / 2 - 0.25;
@@ -29,7 +32,8 @@ function CameraRig({ focus, len, wide, xr, top }: { focus: Slot | null; len?: nu
     const target = box ? new THREE.Vector3(...box.at) : new THREE.Vector3(wide ? cx + 1.9 : cx, cy, 0.8);
     const dist = box ? (Math.max(...box.size) * 1.7 + 3.4) * narrow : wide ? Math.max(span * 1.75, (xr + 8.1) / (0.69 * aspect)) : Math.max(span * 1.64, span / (0.69 * aspect));
     goal.current = { target, pos: target.clone().addScaledVector(VIEW_DIR, dist) };
-  }, [focus, len, aspect, wide, xr, top]);
+    invalidate();
+  }, [focus, len, aspect, wide, xr, top, invalidate]);
 
   useEffect(() => {
     if (!controls) return;
@@ -38,9 +42,10 @@ function CameraRig({ focus, len, wide, xr, top }: { focus: Slot | null; len?: nu
     return () => controls.removeEventListener("start", stop);
   }, [controls]);
 
-  useFrame((_, dt) => {
+  useFrame((three, dt) => {
     const g = goal.current;
     if (!g || !controls) return;
+    three.invalidate();
     const k = 1 - Math.exp(-dt * 5);
     camera.position.lerp(g.pos, k);
     controls.target.lerp(g.target, k);
@@ -56,15 +61,78 @@ function Projector() {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
     projector.fn = (slot, len) => {
-      const box = slotBox(slot, len, CASES[partById(useGame.getState().installed.case)?.caseKind ?? "mid"].xr);
+      const { xr, top } = CASES[partById(useGame.getState().installed.case)?.caseKind ?? "mid"];
+      const box = slotBox(slot, len, xr, top);
       if (!box) return null;
       const v = new THREE.Vector3(...box.at).project(camera);
       const r = gl.domElement.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     };
-    return () => { projector.fn = null; };
+    const v = new THREE.Vector3();
+    projector.point = (at) => {
+      v.set(...at).project(camera);
+      return v.z > 1 ? null : { x: ((v.x + 1) / 2) * gl.domElement.clientWidth, y: ((1 - v.y) / 2) * gl.domElement.clientHeight };
+    };
+    return () => { projector.fn = null; projector.point = null; };
   }, [camera, gl]);
   return null;
+}
+
+const SMALL = "(max-width: 767px)";
+const watchSmall = (cb: () => void) => { const m = window.matchMedia(SMALL); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+
+/** The scene is only redrawn when something moves. This asks for one new frame whenever the page state changes. */
+function Redraw() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => { invalidate(); });
+  return null;
+}
+
+interface Callout { key: string; at: V3; text: string; pin?: boolean; done?: boolean; warn?: boolean }
+
+/**
+ * Names and numbers drawn over the 3D view. They are ordinary page elements, moved every
+ * frame to follow their spot in the scene, so they stay sharp and never hide behind a part.
+ */
+function Callouts({ items }: { items: Callout[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef(items);
+  useEffect(() => { latest.current = items; }, [items]);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const els = box.current?.children;
+      latest.current.forEach((item, i) => {
+        const el = els?.[i] as HTMLElement | undefined, p = projector.point?.(item.at);
+        if (!el) return;
+        const to = p ? `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)` : "";
+        if (el.dataset.to === to) return; // nothing moved: leave the page alone
+        el.dataset.to = to;
+        el.style.visibility = p ? "visible" : "hidden";
+        if (p) el.style.transform = to;
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div ref={box} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {items.map((c) => (
+        <div key={c.key} className="invisible absolute left-0 top-0">
+          {c.pin ? (
+            <span className={`absolute grid h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-[10px] font-bold leading-none text-on shadow ring-1 ring-black/30 ${c.done ? "bg-ok" : "bg-accent"}`}>{c.text}</span>
+          ) : (
+            <span className="absolute bottom-0 flex -translate-x-1/2 flex-col items-center">
+              <span className={`whitespace-nowrap rounded-md border bg-card/90 px-1.5 py-0.5 text-[11px] font-medium leading-tight shadow-sm ${c.warn ? "border-bad text-bad" : "border-line text-ink"}`}>{c.text}</span>
+              <span className={`h-3 w-px ${c.warn ? "bg-bad" : "bg-accent"}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${c.warn ? "bg-bad" : "bg-accent"}`} />
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function BuildScene() {
@@ -78,22 +146,49 @@ export default function BuildScene() {
   const snap = useGame((s) => s.snap);
   const install = useGame((s) => s.install);
   const outcome = useGame((s) => s.outcome);
-  const labels = useGame((s) => s.labels);
+  const labels = useGame((s) => s.labelMode);
   const look = useGame((s) => s.look);
   const pulse = useGame((s) => s.pulse);
+  const q = useQuality();
+  // A phone has no room for every name at once: it names only what the open category is about, or the main parts when none is.
+  const small = useSyncExternalStore(watchSmall, () => window.matchMedia(SMALL).matches, () => false);
+  const openGroup = useGame((s) => s.openGroup);
 
   const sel = partById(selected);
-  const ghost = sel && phase === "build" && installed[sel.slot] !== sel.id && canInstall(sel, installed).ok ? { slot: sel.slot, len: sel.len, snap } : null;
+  // The glowing box shows where the selected part goes. It turns red, and stays clickable, when the part cannot go in.
+  const board = partById(installed.mobo);
+  const pick = sel && phase === "build" && installed[sel.slot] !== sel.id ? sel : null;
+  const bad = !!pick && !canInstall(pick, pick.slot === "case" ? installed : without(installed, pick.slot)).ok;
+  const ghost = pick ? { slot: pick.slot, len: pick.len, snap, bad } : null;
   const len = sel?.slot === "gpu" ? sel.len : partById(installed.gpu)?.len;
   const { xr, top } = CASES[partById(installed.case)?.caseKind ?? "mid"];
 
+  const callouts = useMemo(() => {
+    const list: Callout[] = [];
+    if (fx.boom || phase === "result") return list;
+    if (labels === "parts") {
+      const scope = GROUPS.find((g) => g.title === openGroup && g.title !== "Case")?.slots;
+      labelsFor(installed, xr, top).forEach(({ text, at, slot, cable }) => { if (!small || (scope ? scope.includes(slot) : !cable)) list.push({ key: text, at, text }); });
+    }
+    if (labels === "ports" && board && phase === "build") PORTS.forEach((port, i) => list.push({ key: `pin${port.slot}`, at: portAt(port.slot, xr), text: String(i + 1), pin: true, done: !!installed[port.slot] }));
+    const tip = pick ? ghostTip(pick.slot, pick.len, xr, top) : null;
+    if (tip) {
+      const port = PORTS.find((p) => p.slot === pick!.slot);
+      list.push({ key: "ghost", at: tip, warn: bad, text: bad ? "Will not go in. Tap the box to see why" : port && board ? port.name(board) : "Goes here" });
+    }
+    return list;
+  }, [labels, installed, xr, top, board, phase, fx.boom, pick, bad, small, openGroup]);
+
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [3, 1.6, 12], fov: 38 }}>
-      <SceneLights />
+    <>
+    <Canvas frameloop="demand" shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ position: [3, 1.6, 12], fov: 38 }}>
+      <SceneLights lite={q.lite} />
+      <Redraw />
+      <FrameWatch onSlow={q.onSlow} />
       <CameraRig focus={phase === "build" ? focus : null} len={len} wide={phase !== "build" || focus === "display"} xr={xr} top={top} />
       <Projector />
       <LookContext.Provider value={look}>
-      <PCRig pulse={phase === "build" ? pulse : null} installed={installed} fx={fx} psuSwitch={psuSwitch} runId={runId} labels={labels} ghost={ghost} onGhost={() => sel && install(sel.id)} />
+      <PCRig pulse={phase === "build" ? pulse : null} installed={installed} fx={fx} psuSwitch={psuSwitch} runId={runId} ghost={ghost} onGhost={() => sel && install(sel.id)} />
       </LookContext.Provider>
       <Monitor
         x={xr + 2.2}
@@ -105,5 +200,7 @@ export default function BuildScene() {
         minPolarAngle={0.5} maxPolarAngle={1.9} minAzimuthAngle={-1.15} maxAzimuthAngle={1.15}
       />
     </Canvas>
+    <Callouts items={callouts} />
+    </>
   );
 }

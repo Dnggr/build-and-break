@@ -41,6 +41,8 @@ export default function LearnView() {
             <dl className="mt-4 space-y-4 text-sm leading-relaxed">
               <div><dt className="font-medium">What it does</dt><dd className="text-mute">{topic.what}</dd></div>
               <div><dt className="font-medium">How to spot it</dt><dd className="text-mute">{topic.spot}</dd></div>
+              <div><dt className="font-medium">Where it connects</dt><dd className="text-mute">{topic.connects}</dd></div>
+              <div><dt className="font-medium">How to pick the right one</dt><dd className="text-mute">{topic.match}</dd></div>
               <div><dt className="font-medium">Common mistake</dt><dd className="text-mute">{topic.mistake}</dd></div>
             </dl>
           </div>
@@ -51,7 +53,7 @@ export default function LearnView() {
               {topic.quiz.options.map((opt, i) => {
                 const state = picked !== i ? "border-line hover:border-ink/20" : right ? "border-ok bg-ok/10" : "border-bad bg-bad/10";
                 return (
-                  <button key={opt} onClick={() => pick(i)} disabled={right} className={`block w-full rounded-lg border px-4 py-3 text-left text-sm transition hover:translate-x-1 ${state}`}>
+                  <button key={opt} onClick={() => pick(i)} disabled={right} className={`block w-full rounded-lg border px-4 py-3 text-left text-sm transition ${right ? "" : "hover:translate-x-1"} ${state}`}>
                     {opt}
                   </button>
                 );

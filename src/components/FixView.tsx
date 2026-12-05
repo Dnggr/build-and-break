@@ -17,7 +17,7 @@ function Lcd({ reading }: { reading: NonNullable<Check["reading"]> }) {
   );
 }
 
-function Case({ m, onExit }: { m: Mission; onExit: () => void }) {
+function Case({ m, next, onExit }: { m: Mission; next: boolean; onExit: () => void }) {
   const [seen, setSeen] = useState<number[]>([]);
   const [tried, setTried] = useState<number[]>([]);
   const tools = [...new Set(m.checks.map((c) => c.tool ?? "look"))] as Tool[];
@@ -88,7 +88,7 @@ function Case({ m, onExit }: { m: Mission; onExit: () => void }) {
             <div className="rise mt-4 rounded-2xl bg-accent/10 p-4 text-sm leading-relaxed">
               <div className="font-semibold text-accent">Fixed</div>
               <p className="mt-1 text-ink/80">{m.lesson}</p>
-              <button onClick={onExit} className="mt-3 w-full btn bg-accent py-2.5 text-on">Next case</button>
+              <button onClick={onExit} className="mt-3 w-full btn bg-accent py-2.5 text-on">{next ? "Next case" : "Back to all cases"}</button>
             </div>
           )}
         </div>
@@ -101,6 +101,9 @@ export default function FixView() {
   const [open, setOpen] = useState<string | null>(null);
   const done = useGame((s) => s.missions);
   const mission = MISSIONS.find((m) => m.id === open);
+  // The next unsolved case after this one, wrapping round to the start.
+  const at = MISSIONS.findIndex((m) => m.id === open);
+  const upNext = [...MISSIONS.slice(at + 1), ...MISSIONS.slice(0, at)].find((m) => !done.includes(m.id));
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-16">
@@ -109,7 +112,7 @@ export default function FixView() {
         {mission && <button onClick={() => setOpen(null)} className="rounded-full px-4 py-2 text-sm font-medium text-accent hover:bg-accent/10">All cases</button>}
       </div>
       {mission ? (
-        <div className="mt-5"><Case key={mission.id} m={mission} onExit={() => setOpen(null)} /></div>
+        <div className="mt-5"><Case key={mission.id} m={mission} next={!!upNext} onExit={() => { setOpen(upNext?.id ?? null); window.scrollTo({ top: 0 }); }} /></div>
       ) : (
         <>
           <p className="mt-2 text-mute">Read the complaint, pick up a tool to investigate, then choose the fix.</p>

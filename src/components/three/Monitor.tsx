@@ -44,9 +44,10 @@ export default function Monitor({ x, lines, live, success, port }: { x: number; 
   const mat = useRef<THREE.MeshBasicMaterial>(null);
   useEffect(() => () => texture.dispose(), [texture]);
 
-  useFrame((_, dt) => {
+  useFrame((three, dt) => {
     const s = state.current, all = lines ?? [];
     s.t = live ? s.t + dt : 0;
+    if (live && s.t < all.length * LINE_EVERY + 1) three.invalidate(); // keep drawing while lines are still appearing
     const shown = live ? Math.min(all.length, 1 + Math.floor(s.t / LINE_EVERY)) : 0;
     const desktop = success && live && s.t > all.length * LINE_EVERY + 0.4;
     const key = desktop ? 99 : shown;

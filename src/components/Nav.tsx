@@ -29,19 +29,24 @@ export default function Nav() {
       <nav className="mx-auto flex h-full max-w-6xl items-center gap-0.5 whitespace-nowrap px-3 text-sm sm:gap-1 sm:px-4">
         <Link href="/" className="mr-auto font-display text-base font-bold tracking-wide transition hover:text-accent"><span className="sm:hidden">B<span className="text-accent">&amp;</span>B</span><span className="hidden sm:inline">Build <span className="text-accent">&amp;</span> Break</span></Link>
         {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className={`relative px-2.5 py-1.5 font-display font-semibold transition sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
+          <Link key={href} href={href} className={`relative px-2 py-1.5 font-display font-semibold transition min-[360px]:px-2.5 sm:px-3 ${path === href ? "text-on" : "text-ink/80 hover:text-accent"}`}>
             {path === href && <motion.span layoutId="nav-pill" className="btn absolute inset-0 bg-accent" transition={{ type: "spring", damping: 26, stiffness: 320 }} />}
             <span className="relative">{label}</span>
           </Link>
         ))}
-        <div className="ml-1 flex items-center gap-1 rounded-full border border-line px-1.5 py-1.5 sm:gap-1.5 sm:px-2" role="group" aria-label="Colour theme">
+        {/* Small screens get one swatch that steps through the themes; wider ones get all four. */}
+        <button onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length])} aria-label={`Colour theme: ${theme}. Tap to change`}
+          className="ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line sm:hidden">
+          <span className="h-4 w-4 rounded-full ring-2 ring-ink/30" style={{ background: SWATCH[theme] }} />
+        </button>
+        <div className="ml-1 hidden items-center gap-1.5 rounded-full border border-line px-2 py-1.5 sm:flex" role="group" aria-label="Colour theme">
           {THEMES.map((t) => (
             <button key={t} onClick={() => setTheme(t)} aria-label={`${t} theme`} title={`${t} theme`}
-              className={`h-3.5 w-3.5 rounded-full transition sm:h-4 sm:w-4 hover:scale-125 ${theme === t ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
+              className={`h-4 w-4 rounded-full transition hover:scale-125 ${theme === t ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
               style={{ background: SWATCH[t] }} />
           ))}
         </div>
-        <button onClick={toggleMute} aria-label={muted ? "Turn sound on" : "Turn sound off"} className="grid h-8 w-8 place-items-center rounded-full transition hover:bg-ink/10">
+        <button onClick={toggleMute} aria-label={muted ? "Turn sound on" : "Turn sound off"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:bg-ink/10">
           {muted ? "🔇" : "🔊"}
         </button>
       </nav>

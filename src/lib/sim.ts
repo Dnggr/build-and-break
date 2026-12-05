@@ -1,4 +1,4 @@
-import { Installed, partById } from "./parts";
+import { Installed, partById, Slot } from "./parts";
 
 export type Kind =
   | "dead" | "explode" | "short" | "fans" | "beep" | "nodisplay"
@@ -37,11 +37,13 @@ export const ENDINGS: { id: string; label: string }[] = [
   { id: "no-graphics", label: "Nothing to draw with" },
   { id: "gpu-unpowered", label: "Graphics card unpowered" },
   { id: "wrong-port", label: "Wrong video port" },
+  { id: "fan-unplugged", label: "CPU fan unplugged" },
   { id: "underpowered", label: "Power supply too weak" },
   { id: "weak-cooler", label: "Cooler too small" },
   { id: "no-airflow", label: "No fresh air" },
   { id: "no-paste", label: "No thermal paste" },
   { id: "no-boot", label: "No boot drive" },
+  { id: "drive-unplugged", label: "Drive not connected" },
   { id: "success", label: "First boot" },
 ];
 
@@ -102,6 +104,12 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     "Connect the PCIe power cable from the power supply to the graphics card.",
     ["No signal"]);
 
+  if (!ins.cfan) return O("fan-unplugged", "noboot", "CPU fan error",
+    "The PC starts, but the fan on the cooler never moves. The screen stops on a warning.",
+    "The cooler's fan lead is not plugged into the CPU_FAN header. The motherboard saw no fan spinning there and refused to carry on, to protect the CPU.",
+    "Plug the cooler's fan lead into the CPU_FAN header next to the CPU socket.",
+    ["Build & Break BIOS", "CPU fan speed: 0 RPM", "CPU fan error!", "Press F1 to run setup."]);
+
   const usesGpu = ins.display === "disp-gpu";
   const need = (cpu.tdp ?? 0) + (gpuPowered ? gpu?.draw ?? 0 : 0) + 75;
   if (need > (psu.watts ?? 0)) return O("underpowered", "shutdown", "Shuts off under load",
@@ -127,36 +135,54 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     "There is no thermal paste between the CPU and the cooler. Tiny air gaps trap the heat in the CPU.",
     "Remove the cooler, add a pea-sized dot of thermal paste, and refit the cooler.",
     ["Starting up…", "CPU temperature: 71 °C", "CPU temperature: 96 °C", "CPU over temperature! Shutting down."]);
-  if (!ins.ssd && !ins.hdd) return O("no-boot", "noboot", "No boot device",
+  const ram = partById(ins.ram), bay = partById(ins.hdd);
+  const bayWorks = !!bay && !!ins.csata && !!ins.csatap;
+  const memLine = `Memory OK · ${ram?.gb ?? 16} GB`;
+  if (!ins.ssd && bay && !bayWorks) return O("drive-unplugged", "noboot", "No boot device",
+    "The hardware works. The screen shows a start-up message, then stops.",
+    !ins.csatap
+      ? `The ${bay.name} has no power cable${ins.csata ? "" : " and no data cable"}. It never switched on, so the PC cannot find it.`
+      : `The ${bay.name} has power but no data cable. It is running, but the motherboard cannot talk to it.`,
+    "A drive in the bay needs two cables: SATA data to the motherboard and SATA power from the power supply.",
+    [memLine, "Checking drives…", "SATA ports: nothing connected", "No boot device found."]);
+  if (!ins.ssd && !bay) return O("no-boot", "noboot", "No boot device",
     "The hardware works. The screen shows a start-up message, then stops.",
     "There is no drive, so there is no operating system to load.",
-    "Install the SSD or the hard drive.",
-    ["Memory OK · 16 GB", "Checking drives…", "No boot device found.", "Insert boot media and press any key."]);
+    "Install the M.2 SSD, or a drive in the bay with both of its cables.",
+    [memLine, "Checking drives…", "No boot device found.", "Insert boot media and press any key."]);
 
+  const front = ins.cusb && ins.caudio ? "USB and audio ready" : ins.cusb ? "USB ready, audio not connected" : ins.caudio ? "audio ready, USB not connected" : "not connected";
   return O("success", "success", "It boots!",
     "One short beep, fans spinning, and a picture on the screen.",
     "Every part is compatible, powered, cooled and connected.",
     "Now try breaking it on purpose. Every failure teaches you a real fault.",
-    ["Build & Break BIOS", `${cpu.name} · 16 GB ${partById(ins.ram)?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`, `Boot drive: ${ins.ssd ? "1 TB NVMe SSD" : "2 TB hard drive"}`, `Network: ${ins.wifi ? "Wi-Fi card" : "wired port"}`, "Starting operating system… ✓"]);
+    ["Build & Break BIOS", `${cpu.name} · ${ram?.gb ?? 16} GB ${ram?.ramType}`, `Video: ${usesGpu ? gpu?.name : "built-in graphics"}`,
+      `Boot drive: ${ins.ssd ? "1 TB NVMe SSD" : bay?.name}`, `Network: ${ins.wifi === "wifi" ? "Wi-Fi card" : "wired port"}`, `Front ports: ${front}`, "Starting operating system… ✓"]);
 }
 
-/** The next sensible step, used by the Hint button. */
-export function nextHint(ins: Installed, psuSwitch: number): string {
-  const steps: [boolean, string][] = [
-    [!ins.standoffs && !ins.mobo, "Fit the standoffs. They go in the case before the motherboard."],
-    [!ins.mobo, "Install a motherboard."],
-    [!ins.cpu, "Install the CPU that matches the motherboard's socket."],
-    [!ins.paste && !ins.cooler, "Put thermal paste on the CPU."],
-    [!ins.cooler, "Fit the cooler on the CPU."],
-    [!ins.ram, "Install memory of the type the motherboard takes."],
-    [!ins.ssd && !ins.hdd, "Install the SSD."],
-    [!ins.psu, "Install a power supply."],
-    [!ins.c24, "Connect the 24-pin motherboard power cable."],
-    [!ins.ccpu, "Connect the 8-pin CPU power cable."],
-    [!!ins.gpu && !ins.cpcie && partById(ins.gpu)?.needsPower !== false, "The graphics card needs its PCIe power cable."],
-    [!ins.cfp, "Connect the front-panel connector so the power button works."],
-    [!ins.display, "Plug in the monitor."],
-    [!!partById(ins.psu)?.manualSwitch && psuSwitch !== WALL_VOLTAGE, "Check the voltage switch on the power supply."],
+/** The next sensible step, used by the Hint button. `slot` is where that step happens. */
+export function nextHint(ins: Installed, psuSwitch: number): { msg: string; slot?: Slot } {
+  const mobo = partById(ins.mobo), cpu = partById(ins.cpu);
+  const steps: [boolean, string, Slot][] = [
+    [!ins.standoffs && !ins.mobo, "Fit the standoffs. They go in the case before the motherboard.", "standoffs"],
+    [!ins.mobo, "Install a motherboard. Its socket and memory type decide which CPU and memory you can use.", "mobo"],
+    [!ins.cpu, `Install a CPU marked ${mobo?.socket}, the same as the motherboard's socket.`, "cpu"],
+    [!ins.paste && !ins.cooler, "Put thermal paste on the CPU.", "paste"],
+    [!ins.cooler, "Fit the cooler on the CPU.", "cooler"],
+    [!ins.cfan, "Plug the cooler's fan lead into the CPU_FAN header.", "cfan"],
+    [!ins.ram, `Install ${mobo?.ramType} memory, the type this motherboard takes.`, "ram"],
+    [!ins.ssd && !ins.hdd, "Install a drive. The M.2 SSD is the simplest: it needs no cables.", "ssd"],
+    [!!cpu && !cpu.igpu && !ins.gpu, "This CPU has no built-in graphics. Install a graphics card.", "gpu"],
+    [!ins.psu, "Install a power supply.", "psu"],
+    [!ins.c24, "Connect the 24-pin motherboard power cable.", "c24"],
+    [!ins.ccpu, "Connect the 8-pin CPU power cable.", "ccpu"],
+    [!!ins.gpu && !ins.cpcie && partById(ins.gpu)?.needsPower !== false, "The graphics card needs its PCIe power cable.", "cpcie"],
+    [!!ins.hdd && !ins.csatap, "The drive in the bay needs a SATA power cable from the power supply.", "csatap"],
+    [!!ins.hdd && !ins.csata, "The drive in the bay needs a SATA data cable to the motherboard.", "csata"],
+    [!ins.cfp, "Connect the front-panel connector so the power button works.", "cfp"],
+    [!ins.display, "Plug in the monitor.", "display"],
+    [!!partById(ins.psu)?.manualSwitch && psuSwitch !== WALL_VOLTAGE, "Check the voltage switch on the power supply.", "psu"],
   ];
-  return steps.find(([cond]) => cond)?.[1] ?? "Looks complete. Press the power button.";
+  const step = steps.find(([cond]) => cond);
+  return step ? { msg: step[1], slot: step[2] } : { msg: "Looks complete. Press the power button." };
 }

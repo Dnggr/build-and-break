@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CaseKind } from "@/lib/parts";
@@ -11,59 +11,88 @@ type BoxProps = { p?: V3; s: V3; c: string; m?: number; r?: number; e?: string; 
 /** The colours the user picked for the case, the lighting and the cables. */
 export const LookContext = createContext(LOOK0);
 
+/*
+ * Every box and cylinder shares one geometry and is only scaled, and materials are reused by
+ * colour. A full build is several hundred small pieces, so this keeps memory low on phones.
+ */
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const CYLS = new Map<number, THREE.CylinderGeometry>();
+const cyl = (seg: number) => CYLS.get(seg) ?? CYLS.set(seg, new THREE.CylinderGeometry(1, 1, 1, seg)).get(seg)!;
+const MATS = new Map<string, THREE.MeshStandardMaterial>();
+function mat(c: string, m: number, r: number, e?: string, ei = 1.6, both = false) {
+  const key = `${c}|${m}|${r}|${e ?? ""}|${e ? ei : 0}|${both}`;
+  let found = MATS.get(key);
+  if (!found) {
+    found = new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r, emissive: e ?? "#000000", emissiveIntensity: e ? ei : 0, side: both ? THREE.DoubleSide : THREE.FrontSide });
+    MATS.set(key, found);
+  }
+  return found;
+}
+
 /** A box. Nearly every part is made of these. */
 export function B({ p, s, c, m = 0.1, r = 0.55, e, ei = 1.6, rot }: BoxProps) {
-  return (
-    <mesh position={p} rotation={rot} castShadow receiveShadow>
-      <boxGeometry args={s} />
-      <meshStandardMaterial color={c} metalness={m} roughness={r} emissive={e ?? "#000000"} emissiveIntensity={e ? ei : 0} />
-    </mesh>
-  );
+  return <mesh position={p} rotation={rot} scale={s} geometry={BOX} material={mat(c, m, r, e, ei)} castShadow receiveShadow dispose={null} />;
 }
 
 /** A cylinder standing along z (out of the board). */
 function Cyl({ p, r, h, c, m = 0.6, seg = 12 }: { p: V3; r: number; h: number; c: string; m?: number; seg?: number }) {
-  return (
-    <mesh position={p} rotation={[Math.PI / 2, 0, 0]} castShadow>
-      <cylinderGeometry args={[r, r, h, seg]} />
-      <meshStandardMaterial color={c} metalness={m} roughness={0.35} />
-    </mesh>
-  );
+  return <mesh position={p} rotation={[Math.PI / 2, 0, 0]} scale={[r, h, r]} geometry={cyl(seg)} material={mat(c, m, 0.35)} castShadow dispose={null} />;
 }
 
 const SILVER = "#c7c9ce", STEEL = "#b4b6bc", DARK = "#1d1d1f", BLACK = "#0e0e10", WHITE = "#f5f5f7", GOLD = "#d4a843", COPPER = "#c98c5a";
 
-/** Faces +z. Spins up and down smoothly; the ring lights up while running. */
-export function Fan({ r = 0.4, on = false, frame = WHITE }: { r?: number; on?: boolean; frame?: string }) {
+/** One swept fan blade, drawn for a fan of radius 1. */
+const BLADE = (() => {
+  const b = new THREE.Shape();
+  b.moveTo(0.2, -0.07);
+  b.quadraticCurveTo(0.62, -0.36, 0.95, -0.14);
+  b.quadraticCurveTo(1.0, 0.1, 0.84, 0.32);
+  b.quadraticCurveTo(0.5, 0.08, 0.2, 0.1);
+  b.closePath();
+  return new THREE.ShapeGeometry(b, 5);
+})();
+const RINGS = new Map<number, THREE.TorusGeometry>();
+const ring = (tube: number) => RINGS.get(tube) ?? RINGS.set(tube, new THREE.TorusGeometry(1, tube, 8, 32)).get(tube)!;
+
+/**
+ * Faces +z. Spins up and down smoothly; the ring lights up while running.
+ * `square` adds the square frame of a case or cooler fan; card and power-supply fans have none.
+ */
+export function Fan({ r = 0.4, on = false, frame = WHITE, square = false }: { r?: number; on?: boolean; frame?: string; square?: boolean }) {
   const { glow } = useContext(LookContext);
   const g = useRef<THREE.Group>(null);
   const speed = useRef(0);
-  useFrame((_, dt) => {
+  useFrame((st, dt) => {
     speed.current += ((on ? 24 : 0) - speed.current) * Math.min(1, dt * 1.6);
     if (g.current) g.current.rotation.z -= speed.current * dt;
+    if (on || speed.current > 0.05) st.invalidate();
   });
+  const e = r * 1.04;
   return (
     <group>
-      <mesh castShadow>
-        <torusGeometry args={[r, r * 0.09, 8, 32]} />
-        <meshStandardMaterial color={frame} roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0, 0.012]}>
-        <torusGeometry args={[r * 0.9, r * 0.025, 6, 32]} />
-        <meshStandardMaterial color="#ffffff" emissive={on ? glow : "#000000"} emissiveIntensity={on ? 2.2 : 0} />
-      </mesh>
-      {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 0, -0.02]} s={[r * 1.9, r * 0.05, 0.02]} c={frame} rot={[0, 0, (i * Math.PI) / 4]} />)}
+      <mesh castShadow scale={r} geometry={ring(0.09)} material={mat(frame, 0, 0.5)} dispose={null} />
+      <mesh position={[0, 0, 0.012]} scale={r * 0.9} geometry={ring(0.03)} material={mat("#ffffff", 0, 0.5, on ? glow : undefined, 2.2)} dispose={null} />
+      {square && (
+        <>
+          {[[0, e], [0, -e]].map(([x, y]) => <B key={y} p={[x, y, -0.05]} s={[e * 2 + r * 0.1, r * 0.1, 0.12]} c={frame} r={0.5} />)}
+          {[[e, 0], [-e, 0]].map(([x, y]) => <B key={x} p={[x, y, -0.05]} s={[r * 0.1, e * 2 + r * 0.1, 0.12]} c={frame} r={0.5} />)}
+          {[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => (
+            <group key={`${x}${y}`} position={[x * e * 0.86, y * e * 0.86, -0.05]}>
+              <B s={[r * 0.34, r * 0.34, 0.12]} c={frame} r={0.5} rot={[0, 0, Math.PI / 4]} />
+              <Cyl p={[x * r * 0.06, y * r * 0.06, 0.062]} r={r * 0.045} h={0.004} c={BLACK} m={0.2} seg={8} />
+            </group>
+          ))}
+        </>
+      )}
+      {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 0, -0.03]} s={[r * 1.9, r * 0.05, 0.02]} c={frame} rot={[0, 0, (i * Math.PI) / 4]} />)}
       <group ref={g}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <group key={i} rotation={[0, 0, (i / 7) * Math.PI * 2]}>
-            <mesh position={[r * 0.52, 0, 0]} rotation={[0.5, 0, 0.3]}>
-              <boxGeometry args={[r * 0.8, r * 0.3, 0.015]} />
-              <meshStandardMaterial color="#e5e5ea" roughness={0.35} />
-            </mesh>
+        {Array.from({ length: 9 }, (_, i) => (
+          <group key={i} rotation={[0, 0, (i / 9) * Math.PI * 2]}>
+            <mesh rotation={[0.42, 0, 0]} scale={[r * 0.9, r * 0.9, 1]} geometry={BLADE} material={mat("#e5e5ea", 0, 0.35, undefined, 0, true)} dispose={null} />
           </group>
         ))}
-        <Cyl p={[0, 0, 0]} r={r * 0.22} h={0.06} c={frame} m={0.1} seg={16} />
-        <Cyl p={[0, 0, 0.032]} r={r * 0.13} h={0.005} c={SILVER} m={0.9} seg={16} />
+        <Cyl p={[0, 0, 0]} r={r * 0.24} h={0.07} c={frame} m={0.1} seg={16} />
+        <Cyl p={[0, 0, 0.037]} r={r * 0.15} h={0.005} c={SILVER} m={0.9} seg={16} />
       </group>
     </group>
   );
@@ -96,13 +125,17 @@ export function CaseModel({ kind = "mid", on = false }: { kind?: CaseKind; on?: 
         <cylinderGeometry args={[0.09, 0.09, 0.03, 24]} />
         <meshStandardMaterial color={on ? "#ffffff" : "#d1d1d6"} emissive={on ? glow : "#000000"} emissiveIntensity={on ? 2.5 : 0} />
       </mesh>
+      {/* the opening for the motherboard's ports, and the tray of the drive bay */}
+      <B p={[-2.297, 1.5, 0.34]} s={[0.012, 1.16, 0.46]} c={BLACK} r={0.9} />
+      <B p={[xr - 0.75, -2.305, 0.75]} s={[1.2, 0.02, 1.5]} c="#3a3a3c" m={0.6} r={0.4} />
+      {[-0.58, 0.58].map((dx) => <B key={dx} p={[xr - 0.75 + dx, -2.24, 0.75]} s={[0.03, 0.14, 1.5]} c="#3a3a3c" m={0.6} r={0.4} />)}
       {/* expansion-slot covers on the rear wall, cable holes in the tray, feet */}
       {Array.from({ length: 7 }, (_, i) => <B key={i} p={[-2.295, 0.35 - i * 0.2, 0.62]} s={[0.012, 0.15, 1.05]} c={STEEL} m={0.8} r={0.3} />)}
       {xr > 1.5 && [1.0, -0.3].map((y) => <B key={y} p={[0.72, y, 0.002]} s={[0.2, 0.75, 0.01]} c={BLACK} r={0.9} />)}
       {[-1.9, xr - 0.4].map((x) => [0.25, depth - 0.35].map((fz) => <B key={`${x}${fz}`} p={[x, -2.42, fz]} s={[0.4, 0.12, 0.3]} c="#8e9096" />))}
-      <group position={[-2.2, 1.25, Math.min(0.95, depth / 2)]} rotation={[0, Math.PI / 2, 0]}><Fan r={0.5} on={on} /></group>
+      <group position={[-2.2, 1.25, Math.min(0.95, depth / 2)]} rotation={[0, Math.PI / 2, 0]}><Fan r={0.5} on={on} square /></group>
       {kind === "full" && [1.6, 0.2, -1.2].map((y) => (
-        <group key={y} position={[xr - 0.12, y, 1.1]} rotation={[0, -Math.PI / 2, 0]}><Fan r={0.6} on={on} /></group>
+        <group key={y} position={[xr - 0.12, y, 1.1]} rotation={[0, -Math.PI / 2, 0]}><Fan r={0.6} on={on} square /></group>
       ))}
     </group>
   );
@@ -116,9 +149,13 @@ export function Standoffs() {
   );
 }
 
-export function Motherboard({ on = false }: { on?: boolean }) {
+type Socket = "AM5" | "AM4" | "LGA1700";
+
+/** The socket and the memory-slot colours change with the board, the way you would tell real boards apart. */
+export function Motherboard({ on = false, socket = "AM5", ddr4 = false }: { on?: boolean; socket?: Socket; ddr4?: boolean }) {
   const { glow } = useContext(LookContext);
   const lit = on ? glow : undefined;
+  const pga = socket === "AM4", tall = socket === "LGA1700" ? 0.1 : 0;
   return (
     <group>
       <B s={[2.44, 3.05, 0.04]} c="#23262b" r={0.7} />
@@ -130,9 +167,18 @@ export function Motherboard({ on = false }: { on?: boolean }) {
       {/* rear ports block */}
       <B p={[-1.0, 0.95, 0.2]} s={[0.42, 1.1, 0.38]} c={SILVER} m={0.8} r={0.3} />
       {[0.55, 0.85, 1.15, 1.35].map((y) => <B key={y} p={[-1.0, y, 0.392]} s={[0.3, 0.1, 0.005]} c={BLACK} />)}
+      {/* shroud over the ports, steel armour on the graphics slot, start-up check lights and a code display */}
+      <B p={[-0.98, 0.95, 0.42]} s={[0.5, 1.2, 0.05]} c="#2b2d31" m={0.4} r={0.45} />
+      <B p={[-0.8, 0.95, 0.447]} s={[0.03, 1.0, 0.004]} c="#ffffff" e={lit} />
+      {[-0.045, 0.045].map((d) => <B key={d} p={[-0.25, -0.2 + d, 0.07]} s={[1.04, 0.014, 0.1]} c={SILVER} m={0.9} r={0.25} />)}
+      {["#ff453a", "#ff9f0a", "#f5f5f7", "#34d399"].map((c, i) => <B key={c} p={[1.13, 0.2 - i * 0.07, 0.03]} s={[0.04, 0.04, 0.02]} c="#ffffff" e={on && i === 3 ? c : undefined} />)}
+      <B p={[0.82, -1.22, 0.05]} s={[0.18, 0.11, 0.07]} c={BLACK} />
+      <B p={[0.82, -1.22, 0.087]} s={[0.13, 0.07, 0.004]} c="#3a0d0a" e={on ? "#ff3b30" : undefined} ei={2} />
+      {[0.9, 0.96, 1.02, 1.08].map((x) => <Cyl key={x} p={[x, -1.42, 0.11]} r={0.012} h={0.06} c={GOLD} m={0.9} seg={6} />)}
       {/* CPU socket with its lever, and capacitors around it */}
-      <B p={[-0.15, 0.8, 0.035]} s={[0.56, 0.56, 0.04]} c="#dcdce0" m={0.5} />
-      <B p={[-0.15, 0.8, 0.04]} s={[0.42, 0.42, 0.04]} c="#8e8e93" m={0.6} />
+      {/* AM4 is a plastic block full of pin holes; the other two are a metal frame around a bed of contacts */}
+      <B p={[-0.15, 0.8, 0.035]} s={[0.56, 0.56 + tall, 0.04]} c={pga ? "#e8e2d0" : "#dcdce0"} m={pga ? 0.05 : 0.5} />
+      <B p={[-0.15, 0.8, 0.04]} s={[0.42, 0.42 + tall, 0.04]} c={pga ? "#3a3a3c" : "#8e8e93"} m={pga ? 0.1 : 0.6} />
       <B p={[0.17, 0.78, 0.06]} s={[0.02, 0.6, 0.02]} c={SILVER} m={0.9} r={0.2} />
       {[[-0.45, 0.42], [-0.3, 0.42], [-0.15, 0.42], [0.0, 0.42], [0.28, 1.05], [0.28, 0.9]].map(([x, y]) => <Cyl key={`${x}${y}`} p={[x, y, 0.08]} r={0.04} h={0.12} c="#2e2f33" m={0.4} />)}
       {/* power-delivery heatsinks with fin grooves */}
@@ -143,7 +189,7 @@ export function Motherboard({ on = false }: { on?: boolean }) {
       {/* memory slots with clips */}
       {[0.55, 0.68, 0.81, 0.94].map((x, i) => (
         <group key={x}>
-          <B p={[x, 0.75, 0.05]} s={[0.06, 1.38, 0.07]} c={i % 2 ? BLACK : "#55555a"} />
+          <B p={[x, 0.75, 0.05]} s={[0.06, 1.38, 0.07]} c={i % 2 ? BLACK : ddr4 ? "#2f6fd0" : "#55555a"} />
           <B p={[x, 1.46, 0.08]} s={[0.07, 0.06, 0.1]} c={WHITE} />
         </group>
       ))}
@@ -172,11 +218,14 @@ export function Motherboard({ on = false }: { on?: boolean }) {
   );
 }
 
-export function Cpu({ hot = false }: { hot?: boolean }) {
+export function Cpu({ hot = false, socket = "AM5" }: { hot?: boolean; socket?: Socket }) {
+  const h = socket === "LGA1700" ? 0.1 : 0, lid = socket === "AM4" ? 0.38 : 0.34;
   return (
     <group>
-      <B s={[0.42, 0.42, 0.03]} c="#3d7a4a" />
-      <B p={[0, 0, 0.03]} s={[0.34, 0.34, 0.04]} c={hot ? "#ff453a" : "#d6d6db"} m={hot ? 0.2 : 0.9} r={0.25} e={hot ? "#ff3b30" : undefined} ei={3} />
+      <B s={[0.42, 0.42 + h, 0.03]} c="#3d7a4a" />
+      <B p={[0, 0, 0.03]} s={[lid, lid + h, 0.04]} c={hot ? "#ff453a" : "#d6d6db"} m={hot ? 0.2 : 0.9} r={0.25} e={hot ? "#ff3b30" : undefined} ei={3} />
+      {/* the AM5 lid has cut-outs along its edges */}
+      {socket === "AM5" && [[-0.17, 0], [0.17, 0], [0, -0.17], [0, 0.17]].map(([x, y]) => <B key={`${x}${y}`} p={[x, y, 0.035]} s={[0.07, 0.07, 0.045]} c="#3d7a4a" />)}
       <B p={[0, 0, 0.051]} s={[0.2, 0.1, 0.002]} c="#a9abb1" m={0.9} />
       <B p={[-0.18, -0.18, 0.016]} s={[0.05, 0.05, 0.003]} c={GOLD} m={0.9} rot={[0, 0, Math.PI / 4]} />
       {[-0.19, 0.19].map((x) => <B key={x} p={[x, 0.08, 0.016]} s={[0.03, 0.05, 0.003]} c="#23262b" />)}
@@ -194,21 +243,34 @@ export function Paste() {
 }
 
 /** The radiator of the liquid cooler: hangs under the case roof with two fans blowing up through it. */
-export function Radiator({ on = false }: { on?: boolean }) {
+export function Radiator({ on = false, fans = 2 }: { on?: boolean; fans?: number }) {
+  const len = fans * 1.24 + 0.02, xs = Array.from({ length: fans }, (_, i) => (i - (fans - 1) / 2) * 1.24);
   return (
     <group>
-      <B s={[2.5, 0.22, 1.15]} c={DARK} m={0.5} r={0.4} />
-      {Array.from({ length: 12 }, (_, i) => <B key={i} p={[-1.1 + i * 0.2, 0, 0.577]} s={[0.03, 0.18, 0.004]} c="#55555a" />)}
-      {[-1.21, 1.21].map((x) => <B key={x} p={[x, 0, 0]} s={[0.08, 0.26, 1.15]} c={BLACK} />)}
-      {[-0.62, 0.62].map((x) => (
-        <group key={x} position={[x, -0.2, 0]} rotation={[Math.PI / 2, 0, 0]}><Fan r={0.54} on={on} frame={DARK} /></group>
+      <B s={[len, 0.22, 1.15]} c={DARK} m={0.5} r={0.4} />
+      {Array.from({ length: fans * 6 }, (_, i) => <B key={i} p={[-len / 2 + 0.15 + i * 0.2, 0, 0.577]} s={[0.03, 0.18, 0.004]} c="#55555a" />)}
+      {[-len / 2 + 0.04, len / 2 - 0.04].map((x) => <B key={x} p={[x, 0, 0]} s={[0.08, 0.26, 1.15]} c={BLACK} />)}
+      {xs.map((x) => (
+        <group key={x} position={[x, -0.2, 0]} rotation={[Math.PI / 2, 0, 0]}><Fan r={0.54} on={on} frame={DARK} square /></group>
       ))}
     </group>
   );
 }
 
 /** A small card with two antennas that poke out of the back of the case. */
-export function WifiCard() {
+export function WifiCard({ sound = false }: { sound?: boolean }) {
+  if (sound) return (
+    <group>
+      <B s={[1.3, 0.02, 0.7]} c="#141416" />
+      <B p={[0.2, 0.04, 0.02]} s={[0.8, 0.07, 0.55]} c="#2b2d31" m={0.6} r={0.4} />
+      <B p={[0.2, 0.078, 0.02]} s={[0.5, 0.004, 0.06]} c="#ff453a" />
+      <B p={[-0.2, 0, -0.38]} s={[0.4, 0.02, 0.07]} c={GOLD} m={0.9} />
+      <B p={[-0.67, 0, 0.04]} s={[0.03, 0.14, 0.9]} c={SILVER} m={0.9} r={0.25} />
+      {["#34d399", "#ff6b9d", "#3aa0ff", "#ff9f0a"].map((c, i) => (
+        <mesh key={c} position={[-0.7, 0, -0.25 + i * 0.17]} rotation={[0, 0, Math.PI / 2]} scale={[0.04, 0.04, 0.04]} geometry={cyl(12)} material={mat(c, 0.2, 0.5)} dispose={null} />
+      ))}
+    </group>
+  );
   return (
     <group>
       <B s={[1.1, 0.02, 0.7]} c="#1f5a35" />
@@ -220,6 +282,17 @@ export function WifiCard() {
           <cylinderGeometry args={[0.035, 0.035, 0.75, 8]} /><meshStandardMaterial color={BLACK} roughness={0.6} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/** The thin metal plate that fills the opening around the motherboard's ports. Faces the back of the case. */
+export function IoShield() {
+  return (
+    <group>
+      <B s={[0.02, 1.14, 0.44]} c={SILVER} m={0.9} r={0.3} />
+      {[[0.42, 0.26, 0.1], [0.12, 0.2, 0.26], [-0.14, 0.2, 0.26], [-0.4, 0.16, 0.12]].map(([y, h, d]) => <B key={y} p={[0.011, y, 0.02]} s={[0.004, h, d]} c={BLACK} />)}
+      {["#34d399", "#ff6b9d", "#3aa0ff"].map((c, i) => <B key={c} p={[0.011, -0.5, -0.12 + i * 0.12]} s={[0.004, 0.06, 0.06]} c={c} />)}
     </group>
   );
 }
@@ -244,7 +317,7 @@ export function Cooler({ on = false, tall = false, aio = false }: { on?: boolean
       {[-0.27, -0.09, 0.09, 0.27].map((x) => <Cyl key={x} p={[x, 0, 0.82]} r={0.035} h={1.5} c={COPPER} m={0.9} />)}
       {Array.from({ length: 13 }, (_, i) => <B key={i} p={[0, 0, 0.3 + i * 0.1]} s={[0.8, 0.95, 0.03]} c="#d9dade" m={0.85} r={0.3} />)}
       <B p={[0, 0, 1.58]} s={[0.84, 0.99, 0.04]} c={DARK} m={0.4} />
-      <group position={[0.47, 0, 0.92]} rotation={[0, Math.PI / 2, 0]}><Fan r={0.46} on={on} frame={DARK} /></group>
+      <group position={[0.47, 0, 0.92]} rotation={[0, Math.PI / 2, 0]}><Fan r={0.46} on={on} frame={DARK} square /></group>
     </group>
   );
   return (
@@ -254,20 +327,22 @@ export function Cooler({ on = false, tall = false, aio = false }: { on?: boolean
       {Array.from({ length: 9 }, (_, i) => <B key={i} p={[0, -0.44 + i * 0.11, 0.34]} s={[1.0, 0.035, 0.44]} c="#d9dade" m={0.85} r={0.3} />)}
       <B p={[0, 0, 0.58]} s={[1.05, 1.05, 0.03]} c={WHITE} />
       {[[-0.49, -0.49], [0.49, -0.49], [-0.49, 0.49], [0.49, 0.49]].map(([x, y]) => <Cyl key={`${x}${y}`} p={[x, y, 0.62]} r={0.03} h={0.1} c={SILVER} m={0.9} />)}
-      <group position={[0, 0, 0.68]}><Fan r={0.46} on={on} /></group>
+      <group position={[0, 0, 0.7]}><Fan r={0.46} on={on} square /></group>
     </group>
   );
 }
 
 export function Ram({ ddr4 = false, on = false }: { ddr4?: boolean; on?: boolean }) {
   const { glow } = useContext(LookContext);
-  const shell = ddr4 ? "#3a3a3c" : "#e5e5ea";
+  const shell = ddr4 ? "#3a3a3c" : "#e5e5ea", notch = ddr4 ? 0.14 : 0.03;
   return (
     <group>
       {[-0.13, 0.13].map((x) => (
         <group key={x} position={[x, 0, 0]}>
           <B p={[0, 0, 0.14]} s={[0.035, 1.33, 0.3]} c="#1f5a35" />
-          <B p={[0, 0, 0.012]} s={[0.04, 1.25, 0.03]} c={GOLD} m={0.9} />
+          {/* gold contacts with the notch: off-centre on DDR4, nearer the middle on DDR5 */}
+          <B p={[0, (notch - 0.645) / 2, 0.012]} s={[0.04, notch + 0.605, 0.03]} c={GOLD} m={0.9} />
+          <B p={[0, (notch + 0.665) / 2, 0.012]} s={[0.04, 0.585 - notch, 0.03]} c={GOLD} m={0.9} />
           <B p={[0, 0, 0.17]} s={[0.07, 1.3, 0.24]} c={shell} m={0.6} r={0.35} />
           {[-0.4, 0, 0.4].map((y) => <B key={y} p={[0.036, y, 0.17]} s={[0.004, 0.22, 0.16]} c={ddr4 ? "#5a5a5e" : "#b9bcc2"} m={0.7} />)}
           <B p={[0, 0, 0.31]} s={[0.05, 1.3, 0.05]} c="#ffffff" e={on ? glow : undefined} />
@@ -305,6 +380,18 @@ export function Hdd() {
   );
 }
 
+/** A 2.5 inch SATA SSD lying flat on the case floor. */
+export function Ssd25() {
+  return (
+    <group>
+      <B s={[0.7, 0.07, 1.0]} c="#2b2d31" m={0.6} r={0.4} />
+      <B p={[0, 0.037, 0.05]} s={[0.5, 0.004, 0.6]} c={WHITE} />
+      <B p={[-0.08, 0.04, 0.2]} s={[0.26, 0.002, 0.05]} c={DARK} />
+      <B p={[0, 0, -0.502]} s={[0.5, 0.04, 0.01]} c={GOLD} m={0.9} />
+    </group>
+  );
+}
+
 /** Stands on its edge in the slot: length on x, thickness on y, height on z. */
 export function Gpu({ len = 2.5, on = false }: { len?: number; on?: boolean }) {
   const { glow } = useContext(LookContext);
@@ -323,6 +410,8 @@ export function Gpu({ len = 2.5, on = false }: { len?: number; on?: boolean }) {
       {Array.from({ length: Math.round(len * 5) }, (_, i) => <B key={i} p={[-len / 2 + 0.15 + i * 0.19, -0.02, 0.527]} s={[0.02, 0.3, 0.004]} c={big ? "#55555a" : "#b9bcc2"} m={0.7} />)}
       <B p={[-0.15, 0.1, 0.532]} s={[len * 0.5, 0.06, 0.012]} c="#ffffff" e={on ? glow : undefined} />
       {!small && <B p={[len / 2 - 0.5, 0.1, 0.54]} s={[0.3, 0.12, 0.06]} c={BLACK} />}
+      {!small && [0, 1, 2].map((i) => <Cyl key={i} p={[len / 2 - 0.12, -0.1 + i * 0.07, 0.5]} r={0.028} h={0.07} c={COPPER} m={0.9} seg={10} />)}
+      {[-0.5, 0.5].map((z) => <B key={z} p={[-len / 2 - 0.037, 0.12, z * 0.9]} s={[0.006, 0.1, 0.12]} c={BLACK} />)}
       {fans.map((x) => (
         <group key={x} position={[x, -0.19, 0]} rotation={[Math.PI / 2, 0, 0]}><Fan r={0.4} on={on} frame={big ? "#48484a" : WHITE} /></group>
       ))}
@@ -342,6 +431,7 @@ export function Psu({ manual = false, on = false, sw = 115, tier = 2 }: { manual
         <Fan r={0.32} on={on} frame={dark} />
         {[0.12, 0.22, 0.32].map((r) => <mesh key={r} position={[0, 0, 0.03]}><torusGeometry args={[r, 0.008, 4, 28]} /><meshStandardMaterial color={SILVER} metalness={0.9} roughness={0.3} /></mesh>)}
       </group>
+      {[[-0.7, 0.38], [0.7, 0.38], [-0.7, -0.38], [0.7, -0.38]].map(([x, y]) => <Cyl key={`${x}${y}`} p={[x, y, 0.703]} r={0.025} h={0.008} c={SILVER} m={0.9} seg={8} />)}
       {/* spec sticker, vents on top, cable sockets */}
       <B p={[-0.45, 0.02, 0.703]} s={[0.42, 0.34, 0.006]} c={WHITE} />
       {[0.1, 0.02, -0.06].map((y) => <B key={y} p={[-0.45, y, 0.708]} s={[0.32, 0.025, 0.002]} c="#8e8e93" />)}
@@ -357,18 +447,24 @@ export function Psu({ manual = false, on = false, sw = 115, tier = 2 }: { manual
   );
 }
 
-/** A cable drawn through world-space points, with a plug on its far end; the group sits at the first point. */
-export function Cable({ pts, radius = 0.04, color }: { pts: V3[]; radius?: number; color?: string }) {
+/**
+ * A cable drawn through world-space points; the group sits at the first point.
+ * `plug` is the size of the connector on its far end, and `both` puts one on the near end too.
+ */
+export function Cable({ pts, radius = 0.04, color, plug, both = false }: { pts: V3[]; radius?: number; color?: string; plug?: V3; both?: boolean }) {
   const look = useContext(LookContext);
   const [ox, oy, oz] = pts[0], end = pts[pts.length - 1];
   const geo = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x - ox, y - oy, z - oz)));
-    return new THREE.TubeGeometry(curve, 40, radius, 8);
+    return new THREE.TubeGeometry(curve, 32, radius, 6);
   }, [pts, radius, ox, oy, oz]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  const size: V3 = plug ?? [radius * 3.4, radius * 3.4, radius * 3.4];
   return (
     <group>
-      <mesh geometry={geo} castShadow><meshStandardMaterial color={color ?? look.cable} roughness={0.7} /></mesh>
-      <B p={[end[0] - ox, end[1] - oy, end[2] - oz]} s={[radius * 3.4, radius * 3.4, radius * 3.4]} c={DARK} />
+      <mesh geometry={geo} material={mat(color ?? look.cable, 0, 0.7)} castShadow dispose={null} />
+      <B p={[end[0] - ox, end[1] - oy, end[2] - oz]} s={size} c={DARK} r={0.6} />
+      {both && <B s={size} c={DARK} r={0.6} />}
     </group>
   );
 }

@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0a1712", width: "device-width", initialScale: 1 };
 
 // Applies the saved theme before the first paint, so there is no flash of the wrong colours.
-const THEME_SCRIPT = `try{var d=JSON.parse(localStorage.getItem("build-and-break")),t=d.version===2&&d.state.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}`;
+// Also marks weak devices as "lite", which switches off the costly page effects (see globals.css).
+const THEME_SCRIPT = `try{var d=JSON.parse(localStorage.getItem("build-and-break")),t=d.version>=2&&d.state.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}try{var n=navigator;if((n.deviceMemory||8)<=3||(n.hardwareConcurrency||8)<=4)document.documentElement.classList.add("lite")}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

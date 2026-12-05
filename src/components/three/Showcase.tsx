@@ -4,7 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
-import { CaseModel, Cooler, Cpu, Gpu, Hdd, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Standoffs } from "./models";
+import { FrameWatch, useQuality } from "./quality";
+import { CaseModel, Cooler, Cpu, Gpu, Hdd, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Ssd25, Standoffs } from "./models";
 
 const FX_ON = { screen: false, fans: true, hot: false, boom: false, sparks: false, smoke: null };
 
@@ -16,6 +17,7 @@ function Model({ kind }: { kind: string }) {
     case "ram": return <Ram on />;
     case "gpu": return <group rotation={[-0.5, 0, 0]}><Gpu on /></group>;
     case "ssd": return <group><Ssd /><group position={[0, -0.9, 0]} rotation={[Math.PI / 2, 0, 0]}><Hdd /></group></group>;
+    case "sata": return <group rotation={[0.9, 0, 0]}><Hdd /><group position={[1.1, 0, 0]}><Ssd25 /></group></group>;
     case "psu": return <Psu manual on sw={230} />;
     case "case": return <group><CaseModel /><group position={[-0.75, 0.55, 0.05]}><Standoffs /></group></group>;
     case "laptop": return <Laptop />;
@@ -51,9 +53,11 @@ function Fit({ children }: { children: React.ReactNode }) {
 }
 
 export default function Showcase({ kind, interactive = true }: { kind: string; interactive?: boolean }) {
+  const q = useQuality();
   return (
-    <Canvas shadows={kind === "rig"} dpr={[1, 1.75]} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
-      <SceneLights />
+    <Canvas shadows={kind === "rig" && q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias }} camera={{ position: [2.5, 1.5, 10], fov: 38 }}>
+      <SceneLights lite={q.lite} />
+      <FrameWatch onSlow={q.onSlow} />
       <Fit key={kind}>
         {interactive ? <Model kind={kind} /> : <Sway><Model kind={kind} /></Sway>}
       </Fit>

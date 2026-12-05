@@ -69,6 +69,15 @@ body::after {
 }
 @media (hover: hover) { .cursor-glow { opacity: 1; } }
 
+/*
+ * Phones and weak devices: the moving light on the traces and blurred glass repaint the
+ * whole screen every frame, so they are switched off there. The still traces stay.
+ */
+@media (hover: none) { body::after { display: none; } }
+.lite body::after { display: none; }
+.lite .power { animation: none; }
+.lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
 @layer components {
   /* Panels have two cut corners, like a part label or an anti-static bag tag. The 1px edge is the element's own background showing around ::before. */
   .panel {

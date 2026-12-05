@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
-import { COUNTED, GROUPS, OPTIONAL, PARTS, Part, partById } from "@/lib/parts";
+import { fitNote, guideFor, PORTS } from "@/lib/guide";
+import { GROUPS, needed, PARTS, Part, partById } from "@/lib/parts";
 import { projector } from "@/lib/projector";
-import { nextHint, WALL_VOLTAGE } from "@/lib/sim";
+import { WALL_VOLTAGE } from "@/lib/sim";
 import { sfx } from "@/lib/sound";
 import { useGame } from "@/lib/store";
 
@@ -86,17 +87,20 @@ function DragChip() {
   );
 }
 
+const GUIDE_ROWS = [["where", "Where it goes"], ["connects", "What it connects to"], ["match", "How to pick the right one"]] as const;
+
 function PartCard({ part }: { part: Part }) {
-  const installedId = useGame((s) => s.installed[part.slot]);
+  const installed = useGame((s) => s.installed);
   const selected = useGame((s) => s.selected === part.id);
   const psuSwitch = useGame((s) => s.psuSwitch);
   const { select, install, remove, setSwitch } = useGame.getState();
-  const isIn = installedId === part.id;
+  const isIn = installed[part.slot] === part.id;
+  const fit = isIn ? null : fitNote(part, installed);
+  const toggle = () => { if (!justDragged) select(selected ? null : part.id); };
 
   return (
     <div
       onPointerDown={(e) => { if (e.pointerType === "mouse" && e.button === 0) startDrag(part, e, false); }}
-      onClick={() => { if (!isIn && !justDragged) select(selected ? null : part.id); }}
       className={`select-none rounded-lg border p-3 transition ${isIn ? "border-ok/40 bg-ok/10" : selected ? "border-accent bg-accent/10" : "cursor-grab border-line bg-paper/60 hover:border-accent/60"}`}
     >
       <div className="flex items-center gap-3">
@@ -110,34 +114,47 @@ function PartCard({ part }: { part: Part }) {
             ⠿
           </span>
         )}
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{part.name}</div>
-          <div className="truncate text-xs text-mute">{part.tag}</div>
-        </div>
-        {isIn && part.slot !== "case" && (
-          <button onClick={(e) => { e.stopPropagation(); remove(part.slot); }} onPointerDown={(e) => e.stopPropagation()} className="rounded-full px-3 py-1 text-xs font-medium text-accent hover:bg-accent/10">
+        <button onClick={toggle} aria-expanded={selected} className="min-w-0 flex-1 text-left active:!transform-none">
+          <span className="block truncate text-sm font-medium">{part.name}</span>
+          <span className="block truncate text-xs text-mute">{part.tag}</span>
+          {fit && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${fit.ok ? "bg-ok/15 text-ok" : "bg-bad/15 text-bad"}`}>{fit.ok ? "✓" : "✕"} {fit.text}</span>}
+        </button>
+        {isIn && part.slot !== "case" ? (
+          <button onClick={() => remove(part.slot)} onPointerDown={(e) => e.stopPropagation()} className="rounded-full px-3 py-1 text-xs font-medium text-accent hover:bg-accent/10">
             Remove
           </button>
+        ) : (
+          <motion.span animate={{ rotate: selected ? 180 : 0 }} className="text-mute" aria-hidden>⌄</motion.span>
         )}
       </div>
 
       <AnimatePresence initial={false}>
-        {selected && !isIn && (
+        {selected && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <p className="pt-3 text-sm leading-snug text-ink/80">{part.blurb}</p>
-            <button onClick={(e) => { e.stopPropagation(); install(part.id); }} onPointerDown={(e) => e.stopPropagation()} className="btn mt-3 w-full bg-accent py-2.5 text-sm text-on">
-              Install
-            </button>
+            <dl className="mt-3 space-y-2.5 border-l-2 border-accent/50 pl-3 text-[13px] leading-snug">
+              {GUIDE_ROWS.map(([key, title]) => (
+                <div key={key}>
+                  <dt className="font-display text-[11px] font-semibold uppercase tracking-wider text-accent">{title}</dt>
+                  <dd className="text-ink/80">{guideFor(part, installed)[key]}</dd>
+                </div>
+              ))}
+            </dl>
+            {!isIn && (
+              <button onClick={() => install(part.id)} onPointerDown={(e) => e.stopPropagation()} className="btn mt-3 w-full bg-accent py-2.5 text-sm text-on">
+                Install
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
 
       {isIn && part.manualSwitch && (
-        <div className="mt-3 rounded-xl bg-card p-3" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <div className="mt-3 rounded-xl bg-card p-3" onPointerDown={(e) => e.stopPropagation()}>
           <div className="mb-2 text-xs text-mute">Voltage switch · your wall outlet gives {WALL_VOLTAGE} V</div>
           <div className="grid grid-cols-2 gap-1 rounded-full bg-paper p-1 text-sm">
             {([115, 230] as const).map((v) => (
-              <button key={v} onClick={() => setSwitch(v)} className={`rounded-full py-1.5 font-medium transition ${psuSwitch === v ? "bg-bad text-on" : "text-mute"}`}>
+              <button key={v} onClick={() => setSwitch(v)} aria-pressed={psuSwitch === v} className={`rounded-full py-1.5 font-medium transition ${psuSwitch === v ? "bg-bad text-on" : "text-mute"}`}>
                 {v} V
               </button>
             ))}
@@ -153,19 +170,27 @@ function Category({ group, index }: { group: (typeof GROUPS)[number]; index: num
   const installed = useGame((s) => s.installed);
   const toggleGroup = useGame((s) => s.toggleGroup);
   const names = group.slots.map((s) => partById(installed[s])?.name).filter(Boolean);
-  const required = group.slots.filter((s) => !OPTIONAL.includes(s));
+  const required = needed(installed).filter((s) => group.slots.includes(s));
   const complete = required.length ? required.every((s) => installed[s]) : names.length > 0;
+  const optional = !required.length && group.title !== "Case";
+  const box = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(open);
+  // The Hint button can open a category that is off screen; bring it into view. Not on first load, when nothing has been asked for.
+  useEffect(() => {
+    if (open && !wasOpen.current) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    wasOpen.current = open;
+  }, [open]);
 
   return (
-    <div className={`panel ${open ? "panel-on" : ""}`} style={{ "--cut": "12px" } as React.CSSProperties}>
-      <button onClick={() => toggleGroup(group.title, group.slots)} className="flex w-full items-center gap-3 px-3 py-3 text-left">
+    <div ref={box} className={`panel scroll-mt-20 ${open ? "panel-on" : ""}`} style={{ "--cut": "12px" } as React.CSSProperties}>
+      <button onClick={() => toggleGroup(group.title, group.slots)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-3 text-left">
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors ${complete ? "bg-ok text-on" : open ? "bg-accent text-on" : "bg-paper text-mute"}`}>
           {complete ? "✓" : index + 1}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-display text-sm font-semibold tracking-wide">{group.title}</span>
           <span className="block truncate text-xs text-mute">
-            {names.length ? names.join(", ") : "Not installed"}
+            {names.length ? names.join(", ") : optional ? "Optional" : "Not installed"}
           </span>
         </span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} className="text-mute">⌄</motion.span>
@@ -179,6 +204,34 @@ function Category({ group, index }: { group: (typeof GROUPS)[number]; index: num
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** The key to the numbered pins on the motherboard. Tap a row to fly the camera to that socket. */
+function BoardMap() {
+  const board = useGame((s) => partById(s.installed.mobo));
+  const installed = useGame((s) => s.installed);
+  const focus = useGame((s) => s.focus);
+  const focusSlot = useGame((s) => s.focusSlot);
+  if (!board) return (
+    <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[15rem] rounded-xl border border-line bg-card/90 px-3 py-2 text-xs text-mute shadow-md backdrop-blur">
+      Install a motherboard to see where everything plugs into it.
+    </div>
+  );
+  return (
+    <div className="absolute inset-x-0 top-0 z-10 flex touch-pan-x gap-1.5 overflow-x-auto p-2 [scrollbar-width:none] md:inset-x-auto md:bottom-20 md:left-0 md:w-60 md:touch-pan-y md:flex-col md:gap-1 md:overflow-y-auto md:p-3">
+      <div className="hidden px-1 pb-1 font-display text-xs font-semibold uppercase tracking-wider text-mute md:block">{board.name.replace(" motherboard", "")} sockets</div>
+      {PORTS.map((port, i) => (
+        <button key={port.slot} onClick={() => focusSlot(port.slot)} aria-pressed={focus === port.slot}
+          className={`flex shrink-0 items-center gap-2 rounded-lg border bg-card/90 px-2 py-1.5 text-left shadow-sm backdrop-blur transition hover:border-accent ${focus === port.slot ? "border-accent" : "border-line"}`}>
+          <span className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-[10px] font-bold ${installed[port.slot] ? "bg-ok text-on" : "bg-accent text-on"}`}>{i + 1}</span>
+          <span className="min-w-0">
+            <span className="block whitespace-nowrap text-xs font-medium leading-tight">{port.name(board)}</span>
+            <span className="hidden text-[11px] leading-tight text-mute md:block">{port.takes}</span>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -240,7 +293,7 @@ function Toast() {
           key={toast.id}
           initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
           onClick={clearToast}
-          className="absolute inset-x-3 top-3 z-20 mx-auto max-w-md rounded-2xl border border-line bg-card/95 px-4 py-3 text-sm leading-snug shadow-xl backdrop-blur [animation:shake_0.35s]"
+          className="absolute inset-x-3 top-3 z-30 mx-auto max-w-md rounded-2xl border border-line bg-card/95 px-4 py-3 text-sm leading-snug shadow-xl backdrop-blur [animation:shake_0.35s]"
         >
           {toast.msg}
         </motion.div>
@@ -258,11 +311,17 @@ function ResultCard() {
   const back = useGame((s) => s.back);
   const show = phase === "result" && o;
   const good = o?.kind === "success";
+  useEffect(() => {
+    if (!show) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") back(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [show, back]);
 
   return (
     <AnimatePresence>
       {show && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-3 md:items-center md:justify-start md:pl-10">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-modal="true" aria-label={o.title} className="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-3 md:items-center md:justify-start md:pl-10">
           {good && (
             <div className="pointer-events-none fixed inset-0 overflow-hidden">
               {Array.from({ length: 36 }, (_, i) => (
@@ -283,7 +342,7 @@ function ResultCard() {
             {isNew && !good && <div className="mt-3 inline-block rounded-full bg-accent/15 px-3 py-1 text-xs font-medium text-accent">New break added to your collection</div>}
             {o.screen && (
               <div className="mt-4 rounded-xl bg-[#0b0b0d] p-4 font-mono text-xs leading-relaxed text-[#9ef0b0]">
-                {o.screen.map((line, i) => <div key={line} className="rise" style={{ "--i": i * 3 } as React.CSSProperties}>{line}</div>)}
+                {o.screen.map((line, i) => <div key={i} className="rise" style={{ "--i": i * 3 } as React.CSSProperties}>{line}</div>)}
               </div>
             )}
             <dl className="mt-4 space-y-3 text-sm leading-snug">
@@ -291,7 +350,7 @@ function ResultCard() {
               <div><dt className="font-medium">Why</dt><dd className="text-mute">{o.why}</dd></div>
               <div><dt className="font-medium">{good ? "What next" : "How to fix it"}</dt><dd className="text-mute">{o.fix}</dd></div>
             </dl>
-            <button onClick={back} className="btn mt-6 w-full bg-accent py-3 text-on">
+            <button onClick={back} autoFocus className="btn mt-6 w-full bg-accent py-3 text-on">
               {o.kind === "explode" ? "Sweep up and start over" : good ? "Keep experimenting" : "Back to the build"}
             </button>
           </motion.div>
@@ -301,33 +360,51 @@ function ResultCard() {
   );
 }
 
+const LABEL_NAME = { parts: "Parts", ports: "Sockets", off: "No labels" } as const;
+
 export default function BuildLab() {
   const installed = useGame((s) => s.installed);
   const phase = useGame((s) => s.phase);
   const boom = useGame((s) => s.fx.boom);
   const runId = useGame((s) => s.runId);
   const dragging = useGame((s) => !!s.dragId);
-  const labels = useGame((s) => s.labels);
-  const { power, resetBuild, say, toggleLabels } = useGame.getState();
-  const done = COUNTED.filter((s) => installed[s]).length;
-  const pill = "pointer-events-auto rounded-full border border-line bg-card/90 px-3 py-2.5 text-sm font-medium shadow-md backdrop-blur transition hover:border-accent hover:text-accent sm:px-4";
+  const labelMode = useGame((s) => s.labelMode);
+  const { power, resetBuild, hint, cycleLabels } = useGame.getState();
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = setTimeout(() => setConfirmReset(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmReset]);
+  const need = needed(installed);
+  const done = need.filter((s) => installed[s]).length;
+  const building = phase === "build";
+  const pill = "pointer-events-auto rounded-full border border-line bg-card/90 px-2.5 py-2.5 text-[13px] font-medium shadow-md backdrop-blur transition hover:border-accent hover:text-accent disabled:opacity-50 min-[380px]:px-3 min-[380px]:text-sm sm:px-4";
 
   return (
     <main className={`flex h-dvh flex-col pt-12 md:flex-row ${dragging ? "cursor-grabbing" : ""}`}>
-      <section id="stage" className="relative h-[42dvh] shrink-0 touch-none md:h-auto md:flex-1">
+      <section id="stage" className="relative h-[42dvh] min-h-[230px] shrink-0 touch-none md:h-auto md:flex-1">
         <div className="absolute inset-0"><BuildScene /></div>
+        {labelMode === "ports" && building && <BoardMap />}
         <Toast />
         {boom && <div key={runId} className="pointer-events-none absolute inset-0 bg-white [animation:flash_0.6s_ease-out_forwards]" />}
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-2">
-          <button onClick={() => say(nextHint(useGame.getState().installed, useGame.getState().psuSwitch))} className={pill}>Hint</button>
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1 px-1.5 min-[380px]:gap-1.5 sm:bottom-3 sm:gap-2">
+          <button onClick={hint} disabled={!building} className={pill}>Hint</button>
           <button
-            onClick={power} disabled={phase !== "build"}
-            className="power pointer-events-auto flex items-center gap-2 rounded-full bg-accent px-4 py-2.5 font-display text-sm font-bold text-on shadow-lg transition hover:scale-105 disabled:opacity-50 sm:px-6"
+            onClick={power} disabled={!building}
+            className="power pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-3 py-2.5 font-display text-[13px] font-bold min-[380px]:gap-2 min-[380px]:px-4 min-[380px]:text-sm text-on shadow-lg transition hover:scale-105 disabled:opacity-50 sm:px-6"
           >
             <span className="text-base leading-none">⏻</span> {phase === "run" ? "Starting…" : "Power on"}
           </button>
-          <button onClick={resetBuild} className={pill}>Reset</button>
-          <button onClick={toggleLabels} aria-pressed={labels} className={`${pill} ${labels ? "border-accent text-accent" : ""}`}>Labels</button>
+          <button
+            onClick={() => { if (confirmReset) { resetBuild(); setConfirmReset(false); } else setConfirmReset(true); }}
+            disabled={!building} className={`${pill} whitespace-nowrap ${confirmReset ? "border-bad text-bad" : ""}`}
+          >
+            {confirmReset ? "Sure?" : "Reset"}
+          </button>
+          <button onClick={cycleLabels} title="Switch between part names, motherboard sockets and no labels" className={`${pill} whitespace-nowrap ${labelMode !== "off" ? "border-accent text-accent" : ""}`}>
+            <span className="hidden sm:inline">Labels: </span>{LABEL_NAME[labelMode]}
+          </button>
         </div>
       </section>
 
@@ -335,14 +412,14 @@ export default function BuildLab() {
         <div className="sticky top-0 z-10 border-b border-line bg-card/90 px-4 py-3 backdrop-blur">
           <div className="flex items-baseline justify-between">
             <h1 className="font-display text-lg font-bold">Parts</h1>
-            <span className="text-xs tabular-nums text-mute">{done} of {COUNTED.length} installed</span>
+            <span className="text-xs tabular-nums text-mute">{done === need.length ? "Ready to power on" : `${done} of ${need.length} needed parts in`}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
-            <div className="h-full rounded-full bg-gradient-to-r from-accent to-accent2 transition-all duration-500" style={{ width: `${(done / COUNTED.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-accent to-accent2 transition-all duration-500" style={{ width: `${(done / need.length) * 100}%` }} />
           </div>
-          <p className="mt-2 text-xs text-mute">Open a category, then drag a part onto the glowing spot. On a phone, drag it by the <span aria-hidden>⠿</span> handle.</p>
         </div>
         <div className="space-y-2 p-3 pb-10">
+          <p className="px-1 pb-1 text-xs text-mute">Tap a part to see where it goes and what it connects to. Then drag it onto the glowing spot, or press Install. On a phone, drag by the <span aria-hidden>⠿</span> handle.</p>
           <Colours />
           {GROUPS.map((g, i) => <Category key={g.title} group={g} index={i} />)}
         </div>

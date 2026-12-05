@@ -1,8 +1,8 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { canInstall, Installed, Part, partById, removeSlot, Slot } from "./parts";
-import { evaluate, Outcome } from "./sim";
+import { canInstall, groupOf, Installed, Part, partById, removeSlot, Slot, swapIn, without } from "./parts";
+import { evaluate, nextHint, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
 export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" | "gpu" }
@@ -11,6 +11,9 @@ export const LOOK0 = { body: "#f5f5f7", glow: "#3aa0ff", cable: "#1d1d1f" };
 export type Look = typeof LOOK0;
 const EMPTY: Installed = { case: "case-mid" };
 export type Theme = (typeof THEMES)[number];
+/** What the callouts in the 3D view name: the installed parts, the motherboard's sockets, or nothing. */
+export const LABEL_MODES = ["parts", "ports", "off"] as const;
+export type LabelMode = (typeof LABEL_MODES)[number];
 const applyTheme = (t: Theme) => { if (typeof document !== "undefined") document.documentElement.dataset.theme = t; };
 
 const FX0: Fx = { screen: false, fans: false, hot: false, boom: false, sparks: false, smoke: null };
@@ -35,7 +38,7 @@ interface Game {
   quizzes: string[];
   missions: string[];
   muted: boolean;
-  labels: boolean;
+  labelMode: LabelMode;
   look: Look;
   pulse: { slot: Slot; len?: number; n: number } | null;
 
@@ -54,13 +57,15 @@ interface Game {
   say: (msg: string) => void;
   clearToast: () => void;
   toggleMute: () => void;
-  toggleLabels: () => void;
+  cycleLabels: () => void;
+  hint: () => void;
+  focusSlot: (slot: Slot) => void;
   setLook: (key: keyof Look, color: string) => void;
   mark: (list: "quizzes" | "missions", id: string) => void;
 }
 
-/** What stays installed when `part` replaces whatever is in its slot. Swapping the case keeps everything. */
-const swapBase = (ins: Installed, part: Part) => (ins[part.slot] && part.slot !== "case" ? removeSlot(ins, part.slot) : ins);
+/** The build `part` is checked against: everything except whatever is in its own slot. The case is checked against all of it. */
+const swapBase = (ins: Installed, part: Part) => (part.slot === "case" ? ins : without(ins, part.slot));
 
 let timers: ReturnType<typeof setTimeout>[] = [];
 const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
@@ -71,7 +76,7 @@ export const useGame = create<Game>()(
       installed: EMPTY, look: LOOK0, pulse: null, psuSwitch: 115, selected: null, phase: "build", outcome: null, isNew: false,
       focus: null, openGroup: "Case", dragId: null, snap: false,
       fx: FX0, runId: 0, toast: null,
-      theme: "pcb", discovered: [], quizzes: [], missions: [], muted: false, labels: true,
+      theme: "pcb", discovered: [], quizzes: [], missions: [], muted: false, labelMode: "parts",
 
       select: (id) => set({ selected: id, ...(id && partById(id) ? { focus: partById(id)!.slot } : {}) }),
       toggleGroup: (title, slots) => {
@@ -93,11 +98,12 @@ export const useGame = create<Game>()(
       install: (id) => {
         const part = partById(id);
         if (!part || get().phase !== "build") return;
-        const base = swapBase(get().installed, part);
-        const check = canInstall(part, base);
+        const check = canInstall(part, swapBase(get().installed, part));
         if (!check.ok) { sfx.deny(); get().say(check.reason); return; }
         sfx.click();
-        set({ installed: { ...base, [part.slot]: id }, selected: null, toast: null, pulse: { slot: part.slot, len: part.len, n: Date.now() }, ...(part.manualSwitch ? { psuSwitch: 115 as const } : {}) });
+        const { next, dropped } = swapIn(get().installed, part);
+        set({ installed: next, selected: null, toast: null, pulse: { slot: part.slot, len: part.len, n: Date.now() }, ...(part.manualSwitch ? { psuSwitch: 115 as const } : {}) });
+        if (dropped.length) get().say(`${dropped.join(" and ")} came out: ${dropped.length > 1 ? "they do" : "it does"} not fit the ${part.name}.`);
       },
       remove: (slot) => {
         if (get().phase !== "build" || slot === "case") return;
@@ -143,17 +149,31 @@ export const useGame = create<Game>()(
       resetBuild: () => { clearTimers(); set({ installed: { case: get().installed.case }, psuSwitch: 115, selected: null, phase: "build", outcome: null, fx: FX0, openGroup: "Case", focus: null }); },
 
       setLook: (key, color) => set({ look: { ...get().look, [key]: color } }),
-      toggleLabels: () => set({ labels: !get().labels }),
+      cycleLabels: () => set({ labelMode: LABEL_MODES[(LABEL_MODES.indexOf(get().labelMode) + 1) % LABEL_MODES.length] }),
+      hint: () => {
+        const { msg, slot } = nextHint(get().installed, get().psuSwitch);
+        set({ toast: { msg, id: Date.now() }, ...(slot ? { openGroup: groupOf(slot), focus: slot, selected: null } : {}) });
+      },
+      focusSlot: (slot) => set({ focus: slot, selected: null, pulse: { slot, len: partById(get().installed.gpu)?.len, n: Date.now() } }),
       toggleMute: () => { const muted = !get().muted; setMuted(muted); set({ muted }); },
       mark: (list, id) => { if (!get()[list].includes(id)) set((s) => ({ [list]: [...s[list], id] })); },
     }),
     {
       name: "build-and-break",
-      version: 2,
-      // Version 2 introduced the circuit-board theme as the default look.
-      migrate: (old) => ({ ...(old as object), theme: "pcb" }),
+      version: 3,
+      // Version 2 made the circuit-board theme the default. Version 3 saves the build and replaced the labels switch with three modes.
+      migrate: (old, version) => {
+        const o = old as Record<string, unknown>;
+        return { ...o, ...(version < 2 ? { theme: "pcb" } : {}), labelMode: o.labels === false ? "off" : "parts" };
+      },
+      // A saved build may name parts that no longer exist; keep only the ones that do.
+      merge: (saved, current) => {
+        const s = (saved ?? {}) as Partial<Game>;
+        const kept = Object.entries(s.installed ?? {}).filter(([slot, id]) => partById(id)?.slot === slot);
+        return { ...current, ...s, installed: { ...EMPTY, ...Object.fromEntries(kept) } };
+      },
       skipHydration: true,
-      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labels: s.labels, look: s.look }),
+      partialize: (s) => ({ theme: s.theme, discovered: s.discovered, quizzes: s.quizzes, missions: s.missions, muted: s.muted, labelMode: s.labelMode, look: s.look, installed: s.installed, psuSwitch: s.psuSwitch }),
       onRehydrateStorage: () => (s) => { if (s) { setMuted(s.muted); applyTheme(s.theme); } },
     },
   ),
