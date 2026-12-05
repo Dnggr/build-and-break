@@ -5,12 +5,12 @@ import { canInstall, Installed, partById, removeSlot, Slot } from "./parts";
 import { evaluate, Outcome } from "./sim";
 import { setMuted, sfx } from "./sound";
 
-export interface Fx { fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" }
+export interface Fx { screen: boolean; fans: boolean; hot: boolean; boom: boolean; sparks: boolean; smoke: null | "psu" | "mobo" | "cpu" }
 export const THEMES = ["midnight", "daylight", "sunset"] as const;
 export type Theme = (typeof THEMES)[number];
 const applyTheme = (t: Theme) => { if (typeof document !== "undefined") document.documentElement.dataset.theme = t; };
 
-const FX0: Fx = { fans: false, hot: false, boom: false, sparks: false, smoke: null };
+const FX0: Fx = { screen: false, fans: false, hot: false, boom: false, sparks: false, smoke: null };
 
 interface Game {
   installed: Installed;
@@ -108,7 +108,8 @@ export const useGame = create<Game>()(
           set((s) => ({ phase: "result", isNew, discovered: isNew ? [...s.discovered, o.id] : s.discovered }));
         });
         const spinUp = () => { fx({ fans: true }); sfx.fans(); };
-        const powerOff = (ms: number) => at(ms, () => { fx({ fans: false }); sfx.off(); });
+        const powerOff = (ms: number) => at(ms, () => { fx({ fans: false, screen: false }); sfx.off(); });
+        const post = () => at(1000, () => { sfx.beep(); fx({ screen: true }); });
         sfx.click();
         switch (o.kind) {
           case "dead": finish(1100); break;
@@ -116,12 +117,12 @@ export const useGame = create<Game>()(
           case "short": at(250, () => { fx({ sparks: true, smoke: "mobo" }); sfx.zap(); }); finish(2400); break;
           case "fans": spinUp(); finish(2500); break;
           case "beep": spinUp(); at(1000, () => sfx.beep(3)); finish(3000); break;
-          case "nodisplay": spinUp(); at(1000, () => sfx.beep()); finish(2600); break;
+          case "nodisplay": spinUp(); post(); finish(3200); break;
           case "cook": spinUp(); at(700, () => fx({ hot: true, smoke: "cpu" })); powerOff(2100); finish(2700); break;
-          case "overheat": spinUp(); at(1000, () => sfx.beep()); at(2100, () => fx({ hot: true, smoke: "cpu" })); powerOff(3600); finish(4100); break;
-          case "shutdown": spinUp(); at(1000, () => sfx.beep()); powerOff(2800); finish(3300); break;
-          case "noboot": spinUp(); at(1000, () => sfx.beep()); finish(2600); break;
-          case "success": spinUp(); at(1000, () => sfx.beep()); at(1900, () => sfx.chime()); finish(2600); break;
+          case "overheat": spinUp(); post(); at(2300, () => fx({ hot: true, smoke: "cpu" })); powerOff(3900); finish(4500); break;
+          case "shutdown": spinUp(); post(); powerOff(2900); finish(3500); break;
+          case "noboot": spinUp(); post(); finish(4200); break;
+          case "success": spinUp(); post(); at(4200, () => sfx.chime()); finish(5600); break;
         }
       },
       back: () => {

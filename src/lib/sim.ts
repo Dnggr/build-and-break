@@ -104,7 +104,7 @@ export function evaluate(ins: Installed, psuSwitch: number): Outcome {
     "It starts, reaches the desktop, then switches off the moment the graphics card works hard.",
     `These parts need about ${need} W but the power supply can only give ${psu.watts} W. Its protection circuit cut the power.`,
     "Use a stronger power supply or a less hungry graphics card.",
-    ["Starting up…", "Loading desktop…", "— power lost —"]);
+    ["Starting up…", "Loading desktop…"]);
   if (!ins.paste) return O("no-paste", "overheat", "Overheats and shuts down",
     "It starts normally, then gets hotter and hotter until it switches off.",
     "There is no thermal paste between the CPU and the cooler. Tiny air gaps trap the heat in the CPU.",

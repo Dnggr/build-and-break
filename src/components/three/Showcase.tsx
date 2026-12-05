@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { FULL_BUILD, PCRig, SceneLights } from "./PCRig";
 import { CaseModel, Cooler, Cpu, Gpu, Laptop, Motherboard, Paste, Printer, Psu, Ram, Ssd, Standoffs } from "./models";
 
-const FX_ON = { fans: true, hot: false, boom: false, sparks: false, smoke: null };
+const FX_ON = { screen: false, fans: true, hot: false, boom: false, sparks: false, smoke: null };
 
 function Model({ kind }: { kind: string }) {
   switch (kind) {

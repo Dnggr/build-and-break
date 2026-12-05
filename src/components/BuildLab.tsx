@@ -219,7 +219,7 @@ function ResultCard() {
   return (
     <AnimatePresence>
       {show && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 backdrop-blur-[2px] sm:items-center">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-3 md:items-center md:justify-start md:pl-10">
           {good && (
             <div className="pointer-events-none fixed inset-0 overflow-hidden">
               {Array.from({ length: 36 }, (_, i) => (

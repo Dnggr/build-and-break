@@ -6,13 +6,14 @@ import * as THREE from "three";
 import { canInstall, partById, Slot } from "@/lib/parts";
 import { projector } from "@/lib/projector";
 import { useGame } from "@/lib/store";
+import Monitor from "./Monitor";
 import { PCRig, SceneLights, slotBox } from "./PCRig";
 
 type Controls = { target: THREE.Vector3; update: () => void; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void };
 const VIEW_DIR = new THREE.Vector3(0.24, 0.13, 1).normalize();
 
 /** Glides the camera to the focused slot, or back out to the whole case. Stops as soon as you move the view yourself. */
-function CameraRig({ focus, big }: { focus: Slot | null; big?: boolean }) {
+function CameraRig({ focus, big, wide }: { focus: Slot | null; big?: boolean; wide: boolean }) {
   const camera = useThree((s) => s.camera);
   const aspect = useThree((s) => s.size.width / s.size.height);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
@@ -21,10 +22,11 @@ function CameraRig({ focus, big }: { focus: Slot | null; big?: boolean }) {
   useEffect(() => {
     const box = focus ? slotBox(focus, big) : null;
     const narrow = Math.max(1, 0.95 / aspect);
-    const target = box ? new THREE.Vector3(...box.at) : new THREE.Vector3(0, -0.25, 0.8);
-    const dist = box ? (Math.max(...box.size) * 1.7 + 3.4) * narrow : Math.max(12.5, 7.6 / (0.69 * aspect));
+    // `wide` frames the case and the monitor together; otherwise a slot close-up or the case alone.
+    const target = box ? new THREE.Vector3(...box.at) : new THREE.Vector3(wide ? 1.55 : 0, -0.25, 0.8);
+    const dist = box ? (Math.max(...box.size) * 1.7 + 3.4) * narrow : wide ? Math.max(14, 10.4 / (0.69 * aspect)) : Math.max(12.5, 7.6 / (0.69 * aspect));
     goal.current = { target, pos: target.clone().addScaledVector(VIEW_DIR, dist) };
-  }, [focus, big, aspect]);
+  }, [focus, big, aspect, wide]);
 
   useEffect(() => {
     if (!controls) return;
@@ -72,6 +74,7 @@ export default function BuildScene() {
   const focus = useGame((s) => s.focus);
   const snap = useGame((s) => s.snap);
   const install = useGame((s) => s.install);
+  const outcome = useGame((s) => s.outcome);
 
   const sel = partById(selected);
   const ghost = sel && phase === "build" && installed[sel.slot] !== sel.id && canInstall(sel, installed).ok ? { slot: sel.slot, big: sel.big, snap } : null;
@@ -80,9 +83,13 @@ export default function BuildScene() {
   return (
     <Canvas shadows dpr={[1, 1.75]} camera={{ position: [3, 1.6, 12], fov: 38 }}>
       <SceneLights />
-      <CameraRig focus={phase === "build" ? focus : null} big={big} />
+      <CameraRig focus={phase === "build" ? focus : null} big={big} wide={phase !== "build" || focus === "display"} />
       <Projector />
       <PCRig installed={installed} fx={fx} psuSwitch={psuSwitch} runId={runId} ghost={ghost} onGhost={() => sel && install(sel.id)} />
+      <Monitor
+        lines={outcome?.screen ?? null} live={fx.screen} success={outcome?.kind === "success"}
+        port={installed.display === "disp-gpu" ? "gpu" : installed.display === "disp-mobo" ? "mobo" : null}
+      />
       <OrbitControls
         makeDefault target={[0, -0.25, 0.8]} enablePan={false} minDistance={2.5} maxDistance={32}
         minPolarAngle={0.5} maxPolarAngle={1.9} minAzimuthAngle={-1.15} maxAzimuthAngle={1.15}
